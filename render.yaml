@@ -1,19 +1,29 @@
+databases:
+  - name: bigbet365-games-db
+    databaseName: giochi
+    plan: free
+    region: frankfurt
+
 services:
   - type: web
     name: bigbet365-games
     env: node
-    plan: starter
-    buildCommand: npm ci && npm run build
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "22"
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: bigbet365-games-db
+          property: connectionString
       - key: DATABASE_SSL
         value: "true"
       - key: OPERATOR_SECRET
-        sync: false
+        generateValue: true
       - key: ALLOW_DEMO
         value: "false"
       - key: DEMO_BALANCE_CENTS
