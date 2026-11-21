@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0508" />
+  <title>Slot — Nilo d'Oro e Frutti Caldi</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23241020'/><circle cx='16' cy='16' r='8' fill='%23e8b84b'/></svg>" />
+</head>
+<body>
+  <div id="app">
+    <div id="lobby" class="lobby"></div>
+    <div id="stage" aria-label="Slot" class="hidden"></div>
+
+    <div id="boot" class="overlay hidden">
+      <div class="boot-card">
+        <div class="boot-logo">SLOT</div>
+        <div class="boot-sub">caricamento…</div>
+        <div class="bar"><span></span></div>
+      </div>
+    </div>
+
+    <div id="modal" class="overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <button class="modal-close" id="modal-close" aria-label="Chiudi">×</button>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

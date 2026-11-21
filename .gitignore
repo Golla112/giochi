@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.local
+# data/rtp-report.json è versionato: l'API lo serve per l'RTP verificato
+*.log
+.DS_Store
+screenshot-*.png
+bigbet365/

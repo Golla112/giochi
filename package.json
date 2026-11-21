@@ -1,0 +1,43 @@
+{
+  "name": "nilo-doro-slot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Slot HTML5 5x3 multi-gioco (Nilo d'Oro, Frutti Caldi, L'Aspide di Cleopatra): RTP 60% verificato, RNG provably fair, stato server-side",
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:server": "node --env-file-if-exists=.env server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "assets": "node tools/build-assets.js && node tools/build-audio.js",
+    "simulate": "node tools/simulate.js",
+    "tune": "node tools/tune.js",
+    "report": "npm run report:nilo && npm run report:frutti && npm run report:cleo && npm run report:drago && npm run report:valhalla && npm run report:abisso && npm run report:orbita && npm run report:zucchero",
+    "report:nilo": "node tools/simulate.js --game nilo --spins 20000000 --write",
+    "report:frutti": "node tools/simulate.js --game frutti --spins 20000000 --write",
+    "report:cleo": "node tools/simulate.js --game cleo --spins 20000000 --write",
+    "report:drago": "node tools/simulate.js --game drago --spins 20000000 --write",
+    "report:valhalla": "node tools/simulate.js --game valhalla --spins 20000000 --write",
+    "report:abisso": "node tools/simulate.js --game abisso --spins 20000000 --write",
+    "report:orbita": "node tools/simulate.js --game orbita --spins 20000000 --write",
+    "report:zucchero": "node tools/simulate.js --game zucchero --spins 20000000 --write",
+    "verify": "node tools/verify.js",
+    "simulate:virtual": "node tools/simulate-virtual.js",
+    "sim:match": "node tools/sim-match-engine.js",
+    "test:risk": "node tools/test-bank-risk.js",
+    "report:virtual": "node tools/simulate-virtual.js --rounds 1000000",
+    "test:virtual": "node tools/test-virtual-api.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "howler": "^2.2.4",
+    "pg": "^8.13.1",
+    "pixi.js": "^8.6.6",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "sharp": "^0.33.5",
+    "vite": "^5.4.11"
+  }
+}

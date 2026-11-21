@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: bigbet365-games
+    env: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: OPERATOR_SECRET
+        sync: false
+      - key: ALLOW_DEMO
+        value: "false"
+      - key: DEMO_BALANCE_CENTS
+        value: "10000"
