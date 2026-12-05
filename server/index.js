@@ -15,9 +15,7 @@ import { GameError } from './errors.js';
 import { BET_OPTIONS, MAX_BET, MIN_BET } from './game/resolve.js';
 import { gameConfig, gameRTP, verifyOperatorSignature } from './game/service.js';
 import { signLaunch, verifyLaunch } from './auth/launch.js';
-import { GAME_DEFS, catalog, hasGame, isCrash } from './games/index.js';
-import { CRASH, crashPublicConfig, msForMultiplier, multiplierAt } from './crash/math.js';
-import { crashPointFor, simulateCrash } from './crash/service.js';
+import { GAME_DEFS, catalog, hasGame } from './games/index.js';
 import { VIRTUAL, VIRTUAL_RTP, isWinner, validStake, virtualPublicConfig } from './virtual/math.js';
 import { VirtualService } from './virtual/service.js';
 
@@ -28,14 +26,12 @@ app.use(express.json({ limit: '32kb' }));
 /** Configurazioni pubbliche, una per gioco, calcolate una volta all'avvio. */
 const CONFIGS = new Map();
 for (const def of GAME_DEFS) CONFIGS.set(def.id, gameConfig(def.id));
-CONFIGS.set('aviator', crashPublicConfig());
 CONFIGS.set('vfootball', virtualPublicConfig());
 
 /** Un solo campionato virtuale per processo: tutti i client vedono la stessa partita. */
 const virtual = new VirtualService();
 
 const DEFAULT_GAME = GAME_DEFS[0].id;
-const CRASH_BETS = crashPublicConfig().betOptions;
 
 const configFor = (gameId) => CONFIGS.get(hasGame(gameId) ? gameId : DEFAULT_GAME) ?? CONFIGS.get(DEFAULT_GAME);
 
@@ -109,17 +105,6 @@ app.get('/api/rtp/:game?', (req, res) => {
       margin: VIRTUAL.margin,
       markets: ['oneX2', 'dc', 'ou', 'combo'],
       note: 'quota = 1 / (p * (1 + margine)): ogni mercato rende 1/(1+margine) qualunque esito esca',
-    });
-    return;
-  }
-  if (isCrash(id)) {
-    res.json({
-      game: id,
-      kind: 'crash',
-      analytic: CRASH.targetRtp,
-      edge: CRASH.edge,
-      growth: CRASH.growth,
-      note: 'incasso a qualunque moltiplicatore vale esattamente 1 - edge',
     });
     return;
   }
@@ -216,140 +201,6 @@ app.post('/api/launch', handle(async (req, res) => {
   const state = await store.load(data.sessionId);
   res.json(sessionPayload(state));
 }));
-
-// ── Crash game (Aviator) ────────────────────────────────────────────────────
-/**
- * Un round alla volta per sessione: la puntata si paga al decollo, l'incasso
- * vale il moltiplicatore al momento in cui il server riceve la richiesta.
- */
-app.post('/api/crash/start', handle(async (req, res) => {
-  const sessionId = cleanRef(req.body?.sessionId);
-  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
-
-  const betCents = Number(req.body?.betCents);
-  if (!CRASH_BETS.includes(betCents)) throw new GameError(400, 'Puntata non valida');
-
-  const state = await store.load(sessionId);
-  if (!isCrash(state.session.game)) throw new GameError(400, 'Questa sessione non e\' un crash game');
-
-  const { round, balanceCents } = await store.startCrash(sessionId, {
-    betCents,
-    crashFor: crashPointFor,
-  });
-
-  res.json({
-    roundId: round.id,
-    startedAt: round.startedAt,
-    now: Date.now(),
-    betCents: round.betCents,
-    balanceCents,
-    growth: CRASH.growth,
-    minCashoutX100: CRASH.minCashoutX100,
-    provablyFair: {
-      serverSeedHash: state.session.serverSeedHash,
-      clientSeed: state.session.clientSeed,
-      nonce: round.nonce,
-    },
-  });
-}));
-
-app.post('/api/crash/cashout', handle(async (req, res) => {
-  const sessionId = cleanRef(req.body?.sessionId);
-  const roundId = cleanRef(req.body?.roundId);
-  if (!sessionId || !roundId) throw new GameError(400, 'sessionId e roundId obbligatori');
-
-  const round = await store.crashRound(sessionId, roundId);
-  const elapsed = Math.max(0, Date.now() - round.startedAt);
-  // Il click immediato vale il minimo incassabile: sotto quella soglia non si
-  // puo' scendere, cosi' non si "incassa a 1.00" senza rischio.
-  const serverX100 = Math.max(CRASH.minCashoutX100, Math.floor(multiplierAt(elapsed) * 100));
-
-  // Il client manda il moltiplicatore che aveva A SCHERMO: paga quello, cosi'
-  // non capita piu' di premere su 1.20x e sentirsi dire che era gia' volato a
-  // 1.25x. Per costruzione non e' un buco: il valore viene tagliato a quello
-  // vero del server (non si puo' incassare piu' di quanto valga il volo) e
-  // chiedere di meno fa solo incassare meno, quindi non c'e' vantaggio a
-  // mentire. L'RTP resta identico: P(crash >= x) = (1 - edge) / x per ogni x.
-  const asked = Math.round(Number(req.body?.multiplierX100));
-  const multX100 = Number.isFinite(asked)
-    ? Math.max(CRASH.minCashoutX100, Math.min(serverX100, asked))
-    : serverX100;
-
-  const out = await store.crashCashout(sessionId, roundId, {
-    multX100,
-    minCashoutX100: CRASH.minCashoutX100,
-  });
-
-  res.json({
-    busted: Boolean(out.busted),
-    already: Boolean(out.already),
-    multiplierX100: out.round.cashedX100 ?? multX100,
-    crashX100: out.round.crashX100,
-    winCents: out.winCents ?? 0,
-    balanceCents: out.balanceCents,
-    nonce: out.round.nonce,
-  });
-}));
-
-/**
- * Stato del round mentre e' in volo. Il punto di crash NON esce finche' il
- * round non e' finito: il client non puo' sapere quando vola via.
- */
-app.post('/api/crash/state', handle(async (req, res) => {
-  const sessionId = cleanRef(req.body?.sessionId);
-  const roundId = cleanRef(req.body?.roundId);
-  if (!sessionId || !roundId) throw new GameError(400, 'sessionId e roundId obbligatori');
-
-  const round = await store.crashRound(sessionId, roundId);
-  const elapsed = Math.max(0, Date.now() - round.startedAt);
-
-  if (round.cashedX100 !== null) {
-    res.json({
-      flying: false,
-      busted: false,
-      cashedX100: round.cashedX100,
-      winCents: round.winCents,
-      balanceCents: (await store.load(sessionId)).player.balanceCents,
-    });
-    return;
-  }
-
-  if (elapsed >= msForMultiplier(round.crashX100 / 100)) {
-    const { balanceCents } = await store.settleCrash(sessionId, roundId);
-    res.json({ flying: false, busted: true, crashX100: round.crashX100, winCents: 0, balanceCents });
-    return;
-  }
-
-  res.json({
-    flying: true,
-    elapsedMs: elapsed,
-    multiplierX100: Math.max(CRASH.minCashoutX100, Math.floor(multiplierAt(elapsed) * 100)),
-  });
-}));
-
-/** Il client chiede com'e' finito un round (dopo il volo o dopo l'incasso). */
-app.post('/api/crash/settle', handle(async (req, res) => {
-  const sessionId = cleanRef(req.body?.sessionId);
-  const roundId = cleanRef(req.body?.roundId);
-  if (!sessionId || !roundId) throw new GameError(400, 'sessionId e roundId obbligatori');
-
-  const { round, balanceCents } = await store.settleCrash(sessionId, roundId);
-  res.json({
-    crashX100: round.crashX100,
-    cashedX100: round.cashedX100,
-    busted: Boolean(round.busted) || round.cashedX100 === null,
-    winCents: round.winCents,
-    balanceCents,
-    nonce: round.nonce,
-  });
-}));
-
-/** Solo operatore: verifica Monte Carlo del 60%. */
-app.get('/api/crash/rtp', (req, res) => {
-  const rounds = Math.min(1000000, Number(req.query.rounds) || 100000);
-  const cashX100 = Math.min(100000, Math.max(101, Number(req.query.cash) || 200));
-  res.json(simulateCrash({ rounds, cashX100 }));
-});
 
 // ── Virtual football ────────────────────────────────────────────────────────
 

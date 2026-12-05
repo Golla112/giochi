@@ -7,6 +7,7 @@
 import crypto from 'node:crypto';
 
 import { httpError } from '../errors.js';
+import { config } from '../config.js';
 import { createRng } from '../game/rng.js';
 import { newSessionSecrets, noBonus, playSpin, spinPayload } from '../game/service.js';
 
@@ -16,7 +17,6 @@ export class MemoryStore {
     this.sessions = new Map(); // id -> session
     this.bonus = new Map(); // sessionId -> bonus
     this.spins = new Map(); // `${sessionId}:${key}` -> payload
-    this.crashRounds = new Map(); // roundId -> round
     this.virtualBetLog = new Map(); // betId -> puntata virtual football
     this.spinLog = [];
     this.ready = true;
@@ -32,6 +32,8 @@ export class MemoryStore {
         playerRef,
         balanceCents: startingBalanceCents,
         currency: 'EUR',
+        totalBetCents: 0,
+        totalWinCents: 0,
       };
       this.players.set(playerRef, p);
     }
@@ -71,6 +73,8 @@ export class MemoryStore {
         playerRef: player.playerRef,
         balanceCents: player.balanceCents,
         currency: player.currency,
+        totalBetCents: player.totalBetCents ?? 0,
+        totalWinCents: player.totalWinCents ?? 0,
       },
       bonus: this.bonus.get(sessionId) ?? noBonus(),
     };
@@ -89,15 +93,38 @@ export class MemoryStore {
       throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
     }
 
+    // Limite di recupero: il giocatore non puo' vincere piu' del 90% delle
+    // perdite accumulate finora (per giocatore, su tutti i giochi). Cosi' il
+    // banco resta sempre in utile.
+    const netLoss = (player.totalBetCents ?? 0) - (player.totalWinCents ?? 0);
+    const maxWinCents = netLoss > 0 ? Math.floor(netLoss * config.slotMaxWinRatio) : 0;
+
     const rand32 = createRng(session.serverSeed, session.clientSeed, session.nonce);
     const { r, game, chargeCents, newBonus } = playSpin({ session, bonus, betCents, rand32 });
 
-    player.balanceCents = player.balanceCents - chargeCents + r.winCents;
+    const originalWinCents = r.winCents;
+    const cappedWinCents = Math.min(originalWinCents, maxWinCents);
+    const scale = originalWinCents > 0 ? cappedWinCents / originalWinCents : 1;
+    r.winCents = cappedWinCents;
+    r.lineWinCents = Math.round(r.lineWinCents * scale);
+    r.scatterWinCents = Math.round(r.scatterWinCents * scale);
+    if (r.evaluation?.wins) {
+      for (const w of r.evaluation.wins) w.pay = Math.round(w.pay * scale);
+      r.evaluation.wins = r.evaluation.wins.filter((w) => w.pay > 0);
+    }
+    if (r.isFreeSpin && newBonus.winTotalCents !== undefined) {
+      newBonus.winTotalCents -= (originalWinCents - cappedWinCents);
+    }
+
+    player.balanceCents = player.balanceCents - chargeCents + cappedWinCents;
     session.nonce += 1;
     session.betCents = betCents;
     session.totalBetCents += chargeCents;
-    session.totalWinCents += r.winCents;
+    session.totalWinCents += cappedWinCents;
     session.spinsCount += 1;
+
+    player.totalBetCents = (player.totalBetCents ?? 0) + chargeCents;
+    player.totalWinCents = (player.totalWinCents ?? 0) + cappedWinCents;
 
     if (newBonus.active) {
       this.bonus.set(sessionId, {
@@ -112,7 +139,7 @@ export class MemoryStore {
       game, r, session, betCents, balanceCents: player.balanceCents, bonus: newBonus,
     });
     this.spins.set(`${sessionId}:${idempotencyKey}`, payload);
-    this.spinLog.push({ sessionId, nonce: session.nonce - 1, winCents: r.winCents });
+    this.spinLog.push({ sessionId, nonce: session.nonce - 1, winCents: cappedWinCents });
     return payload;
   }
 
@@ -133,78 +160,6 @@ export class MemoryStore {
       nonce: session.nonce,
       spins: session.spinsCount,
     };
-  }
-
-  // ── crash game (Aviator) ─────────────────────────────────────────────
-  async startCrash(sessionId, { betCents, crashFor }) {
-    const { session, player } = await this.load(sessionId);
-    if (betCents > player.balanceCents) {
-      throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
-    }
-
-    const nonce = Number(session.nonce);
-    const crashX100 = crashFor(session.serverSeed, session.clientSeed, nonce);
-    const round = {
-      id: crypto.randomUUID(),
-      sessionId,
-      nonce,
-      betCents,
-      crashX100,
-      startedAt: Date.now(),
-      cashedX100: null,
-      winCents: 0,
-      settled: false,
-      busted: false,
-    };
-
-    player.balanceCents -= betCents;
-    session.nonce += 1;
-    session.betCents = betCents;
-    session.spinsCount += 1;
-    session.totalBetCents += betCents;
-    this.crashRounds.set(round.id, round);
-
-    return { round, balanceCents: player.balanceCents };
-  }
-
-  async crashRound(sessionId, roundId) {
-    const round = this.crashRounds.get(roundId);
-    if (!round || round.sessionId !== sessionId) throw httpError(404, 'Round non trovato');
-    return round;
-  }
-
-  async crashCashout(sessionId, roundId, { multX100, minCashoutX100 }) {
-    const { session, player } = await this.load(sessionId);
-    const round = this.crashRounds.get(roundId);
-    if (!round || round.sessionId !== sessionId) throw httpError(404, 'Round non trovato');
-
-    if (round.cashedX100 !== null) {
-      return { round, balanceCents: player.balanceCents, already: true, busted: false, winCents: round.winCents };
-    }
-    if (multX100 < minCashoutX100) throw httpError(400, 'Incasso non valido');
-
-    if (multX100 >= round.crashX100) {
-      round.settled = true;
-      round.busted = true;
-      return { round, balanceCents: player.balanceCents, busted: true };
-    }
-
-    const winCents = Math.round((round.betCents * multX100) / 100);
-    round.cashedX100 = multX100;
-    round.winCents = winCents;
-    round.settled = true;
-    player.balanceCents += winCents;
-    session.totalWinCents += winCents;
-
-    return { round, balanceCents: player.balanceCents, busted: false, winCents };
-  }
-
-  async settleCrash(sessionId, roundId) {
-    const { player } = await this.load(sessionId);
-    const round = this.crashRounds.get(roundId);
-    if (!round || round.sessionId !== sessionId) throw httpError(404, 'Round non trovato');
-    round.settled = true;
-    return { round, balanceCents: player.balanceCents };
   }
 
   // ── virtual football ────────────────────────────────────────────────

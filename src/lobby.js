@@ -3,7 +3,6 @@
 import { asset } from './assets.js';
 
 const badge = (g) => {
-  if (g.kind === 'crash') return 'CRASH';
   if (g.kind === 'virtual') return 'VIRTUAL';
   return `${g.lines} LINEE`;
 };

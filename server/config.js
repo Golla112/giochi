@@ -21,4 +21,21 @@ export const config = {
   maxSpinCents: num(process.env.MAX_SPIN_CENTS, 100000),
 
   rtpTarget: 0.958,
+
+  /** Rapporto massimo di recupero per le slot: il giocatore non puo' vincere
+   *  piu' di questo rapporto delle perdite accumulate (per giocatore, su tutti
+   *  i giochi). NESSUN default: va impostato obbligatoriamente via
+   *  SLOT_MAX_WIN_RATIO (es. 0.9 = 90%). Se manca o non valido, il server
+   *  non parte. */
+  slotMaxWinRatio: (() => {
+    const raw = process.env.SLOT_MAX_WIN_RATIO;
+    if (raw === undefined || raw === '') {
+      throw new Error('SLOT_MAX_WIN_RATIO obbligatorio: imposta il rapporto (es. 0.9) nelle variabili d\'ambiente');
+    }
+    const v = Number(raw);
+    if (!Number.isFinite(v) || v < 0 || v > 1) {
+      throw new Error(`SLOT_MAX_WIN_RATIO non valido: "${raw}" (atteso numero tra 0 e 1)`);
+    }
+    return v;
+  })(),
 };

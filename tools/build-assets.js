@@ -24,7 +24,6 @@ import * as VALHALLA from './assets/valhalla-symbols.js';
 import * as ABISSO from './assets/abisso-symbols.js';
 import * as ORBITA from './assets/orbita-symbols.js';
 import * as ZUCCHERO from './assets/zucchero-symbols.js';
-import { PLANE, aviatorBackground } from './assets/aviator.js';
 
 const STAGE = { w: 720, h: 1400 };
 const FRAME = { w: 696, h: 456, border: 18 };
@@ -862,40 +861,6 @@ async function buildGame(game) {
 
 for (const game of GAMES) await buildGame(game);
 
-// ── Aviator (crash game): fondo, logo, aereo ────────────────────────────────
-async function buildAviator() {
-  const dir = path.join(OUT, 'aviator');
-  fs.mkdirSync(dir, { recursive: true });
-
-  const bgRaw = await sharp(Buffer.from(aviatorBackground())).png().toBuffer();
-  await sharp(await textured(bgRaw, STAGE.w, STAGE.h))
-    .jpeg({ quality: 86, chromaSubsampling: '4:4:4' })
-    .toFile(path.join(dir, 'bg.jpg'));
-
-  const plane = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">${PLANE}</svg>`)).png().toBuffer();
-  await sharp(plane).trim().resize({ height: 200 }).png({ compressionLevel: 9 }).toFile(path.join(dir, 'plane.png'));
-
-  const title = await composeTitle(
-    await goldText('AVIATOR', {
-      height: 82,
-      size: 150,
-      outline: 8,
-      outlineRgb: [58, 4, 16],
-      stops: [
-        [0, 255, 236, 240], [0.2, 255, 90, 130], [0.46, 214, 12, 60],
-        [0.6, 120, 0, 26], [0.78, 255, 120, 150], [1, 110, 0, 22],
-      ],
-    }),
-    { script: 'crash', scriptSize: 96 },
-  );
-  await sharp(title).png({ compressionLevel: 9 }).toFile(path.join(dir, 'title.png'));
-
-  const sizes = ['bg.jpg', 'plane.png', 'title.png']
-    .map((f) => `${f} ${(fs.statSync(path.join(dir, f)).size / 1024).toFixed(0)}KB`);
-  console.log(`aviator ${sizes.join('  ')}`);
-}
-
-await buildAviator();
 
 // ── Virtual Football: fondo campo + logo per la card della lobby ───────────
 async function buildVirtual() {

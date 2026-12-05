@@ -88,28 +88,6 @@ export const api = {
     body: JSON.stringify({ token }),
   }),
 
-  // ── crash game (Aviator) ─────────────────────────────────────────────
-  crashStart: (sessionId, betCents) => request('/api/crash/start', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId, betCents }),
-  }),
-
-  crashState: (sessionId, roundId) => request('/api/crash/state', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId, roundId }),
-  }),
-
-  /** `multiplierX100` = quello che il giocatore aveva a schermo. */
-  crashCashout: (sessionId, roundId, multiplierX100) => request('/api/crash/cashout', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId, roundId, multiplierX100 }),
-  }),
-
-  crashSettle: (sessionId, roundId) => request('/api/crash/settle', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId, roundId }),
-  }),
-
   // ── virtual football ─────────────────────────────────────────────────
   virtualState: (sessionId) => request(`/api/virtual/state?sessionId=${encodeURIComponent(sessionId)}`),
 

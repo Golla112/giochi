@@ -7,8 +7,13 @@ CREATE TABLE IF NOT EXISTS players (
   player_ref    TEXT        NOT NULL UNIQUE,
   balance_cents BIGINT      NOT NULL DEFAULT 0 CHECK (balance_cents >= 0),
   currency      TEXT        NOT NULL DEFAULT 'EUR',
+  total_bet_cents BIGINT    NOT NULL DEFAULT 0,
+  total_win_cents BIGINT    NOT NULL DEFAULT 0,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE players ADD COLUMN IF NOT EXISTS total_bet_cents BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS total_win_cents BIGINT NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS game_sessions (
   id               UUID PRIMARY KEY,
@@ -67,24 +72,6 @@ CREATE TABLE IF NOT EXISTS spins (
 );
 
 CREATE INDEX IF NOT EXISTS spins_session ON spins (session_id, id DESC);
-
--- Crash game (Aviator): il punto di crash e' deciso al decollo e non cambia piu'.
--- cashed_x100 NULL = nessun incasso; busted = il round e' volato via.
-CREATE TABLE IF NOT EXISTS crash_rounds (
-  id               UUID PRIMARY KEY,
-  session_id       UUID        NOT NULL REFERENCES game_sessions(id) ON DELETE CASCADE,
-  nonce            BIGINT      NOT NULL,
-  bet_cents        INTEGER     NOT NULL,
-  crash_x100       INTEGER     NOT NULL,
-  cashed_x100      INTEGER,
-  win_cents        BIGINT      NOT NULL DEFAULT 0,
-  settled          BOOLEAN     NOT NULL DEFAULT false,
-  busted           BOOLEAN     NOT NULL DEFAULT false,
-  crash_revealed   BOOLEAN     NOT NULL DEFAULT false,
-  started_at       TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX IF NOT EXISTS crash_rounds_session ON crash_rounds (session_id, started_at DESC);
 
 -- Virtual football: le puntate sono legate al round della partita (id tipo `v123`).
 -- La quota e' congelata alla giocata: se il modello cambia, la puntata resta.

@@ -487,18 +487,6 @@ function load(def) {
 
 export const GAME_DEFS = [NILO, FRUTTI, CLEO, DRAGO, VALHALLA, ABISSO, ORBITA, ZUCCHERO];
 
-/** Giochi che non sono slot (crash game): stessa lobby, motore diverso. */
-export const CRASH_GAMES = [
-  {
-    id: 'aviator',
-    kind: 'crash',
-    name: 'Aviator',
-    tagline: 'Il moltiplicatore sale: incassa prima che voli via',
-    theme: 'aviator',
-  },
-];
-
-export const isCrash = (id) => CRASH_GAMES.some((g) => g.id === id);
 
 /**
  * Virtual sports: non sono slot ne' crash, ma un campionato che gira da solo.
@@ -522,12 +510,12 @@ export function getGame(id) {
 }
 
 export function hasGame(id) {
-  return GAME_DEFS.some((g) => g.id === id) || isCrash(id) || isVirtual(id);
+  return GAME_DEFS.some((g) => g.id === id) || isVirtual(id);
 }
 
 /** Elenco per la lobby: solo quello che serve a disegnare una card. */
 export function catalog() {
-  const crashes = [...CRASH_GAMES, ...VIRTUAL_GAMES].map((g) => ({
+  const crashes = [...VIRTUAL_GAMES].map((g) => ({
     id: g.id,
     kind: g.kind,
     name: g.name,

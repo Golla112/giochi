@@ -13,7 +13,7 @@
 
 const params = new URLSearchParams(location.search);
 const parent = window.parent !== window ? window.parent : null;
-const targetOrigin = params.get('origin') || '*';
+const targetOrigin = params.get('origin') || window.location.origin;
 
 export const embed = {
   active: params.get('embed') === '1',

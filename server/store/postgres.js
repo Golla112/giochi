@@ -95,6 +95,7 @@ export class PostgresStore {
   async load(sessionId) {
     const { rows } = await this.pool.query(
       `SELECT s.*, p.player_ref, p.balance_cents, p.currency,
+              p.total_bet_cents, p.total_win_cents,
               b.id AS bonus_id, b.active AS bonus_active, b.spins_remaining,
               b.spins_total, b.win_multiplier, b.win_total_cents, b.triggered_by
          FROM game_sessions s
@@ -112,6 +113,8 @@ export class PostgresStore {
         playerRef: row.player_ref,
         balanceCents: Number(row.balance_cents),
         currency: row.currency,
+        totalBetCents: Number(row.total_bet_cents ?? 0),
+        totalWinCents: Number(row.total_win_cents ?? 0),
       },
       bonus: toBonus(row),
     };
@@ -124,6 +127,7 @@ export class PostgresStore {
 
       const { rows } = await client.query(
         `SELECT s.*, p.player_ref, p.balance_cents, p.currency,
+                p.total_bet_cents, p.total_win_cents,
                 b.id AS bonus_id, b.active AS bonus_active, b.spins_remaining,
                 b.spins_total, b.win_multiplier, b.win_total_cents, b.triggered_by
            FROM game_sessions s
@@ -150,19 +154,43 @@ export class PostgresStore {
       const session = toSession(row);
       const bonus = toBonus(row);
       const balance = Number(row.balance_cents);
+      const playerTotalBet = Number(row.total_bet_cents ?? 0);
+      const playerTotalWin = Number(row.total_win_cents ?? 0);
 
       if (!bonus.active && betCents > balance) {
         throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
       }
 
+      const netLoss = playerTotalBet - playerTotalWin;
+      const maxWinCents = netLoss > 0 ? Math.floor(netLoss * config.slotMaxWinRatio) : 0;
+
       const rand32 = createRng(session.serverSeed, session.clientSeed, session.nonce);
       const { r, game, chargeCents, newBonus } = playSpin({ session, bonus, betCents, rand32 });
 
-      const newBalance = balance - chargeCents + r.winCents;
+      const originalWinCents = r.winCents;
+      const cappedWinCents = Math.min(originalWinCents, maxWinCents);
+      const scale = originalWinCents > 0 ? cappedWinCents / originalWinCents : 1;
+      r.winCents = cappedWinCents;
+      r.lineWinCents = Math.round(r.lineWinCents * scale);
+      r.scatterWinCents = Math.round(r.scatterWinCents * scale);
+      if (r.evaluation?.wins) {
+        for (const w of r.evaluation.wins) w.pay = Math.round(w.pay * scale);
+        r.evaluation.wins = r.evaluation.wins.filter((w) => w.pay > 0);
+      }
+      if (r.isFreeSpin) {
+        newBonus.winTotalCents -= (originalWinCents - cappedWinCents);
+      }
 
-      await client.query('UPDATE players SET balance_cents = $2 WHERE id = $1', [
-        row.player_id, newBalance,
-      ]);
+      const newBalance = balance - chargeCents + cappedWinCents;
+
+      await client.query(
+        `UPDATE players
+            SET balance_cents = $2,
+                total_bet_cents = total_bet_cents + $3,
+                total_win_cents = total_win_cents + $4
+          WHERE id = $1`,
+        [row.player_id, newBalance, chargeCents, cappedWinCents],
+      );
 
       await client.query(
         `UPDATE game_sessions
@@ -173,7 +201,7 @@ export class PostgresStore {
                 spins_count = spins_count + 1,
                 last_seen_at = now()
           WHERE id = $1`,
-        [sessionId, betCents, chargeCents, r.winCents],
+        [sessionId, betCents, chargeCents, cappedWinCents],
       );
 
       let bonusId = bonus.id;
@@ -256,155 +284,6 @@ export class PostgresStore {
       clientSeed: r.client_seed,
       nonce: Number(r.nonce),
       spins: r.spins_count,
-    };
-  }
-
-  // ── crash game (Aviator) ─────────────────────────────────────────────
-  async startCrash(sessionId, { betCents, crashFor }) {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      const { rows } = await client.query(
-        `SELECT s.*, p.balance_cents FROM game_sessions s
-           JOIN players p ON p.id = s.player_id
-          WHERE s.id = $1 FOR UPDATE`,
-        [sessionId],
-      );
-      if (rows.rowCount === 0) throw httpError(404, 'Sessione non trovata');
-
-      const s = rows[0];
-      const balance = Number(s.balance_cents);
-      if (betCents > balance) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
-
-      const nonce = Number(s.nonce);
-      const crashX100 = crashFor(s.server_seed, s.client_seed, nonce);
-      const roundId = crypto.randomUUID();
-
-      await client.query('UPDATE players SET balance_cents = balance_cents - $2 WHERE id = $1', [s.player_id, betCents]);
-      await client.query(
-        `INSERT INTO crash_rounds (id, session_id, nonce, bet_cents, crash_x100)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [roundId, sessionId, nonce, betCents, crashX100],
-      );
-      await client.query(
-        `UPDATE game_sessions
-            SET nonce = nonce + 1, bet_cents = $2, spins_count = spins_count + 1,
-                total_bet_cents = total_bet_cents + $2, last_seen_at = now()
-          WHERE id = $1`,
-        [sessionId, betCents],
-      );
-      await client.query('COMMIT');
-
-      return {
-        round: {
-          id: roundId, sessionId, nonce, betCents, crashX100,
-          startedAt: Date.now(), cashedX100: null, winCents: 0, settled: false, busted: false,
-        },
-        balanceCents: balance - betCents,
-      };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
-
-  async crashRound(sessionId, roundId) {
-    const { rows } = await this.pool.query(
-      'SELECT * FROM crash_rounds WHERE id = $1 AND session_id = $2',
-      [roundId, sessionId],
-    );
-    if (rows.rowCount === 0) throw httpError(404, 'Round non trovato');
-    const r = rows[0];
-    return {
-      id: r.id, sessionId, nonce: Number(r.nonce), betCents: Number(r.bet_cents),
-      crashX100: Number(r.crash_x100), startedAt: new Date(r.started_at).getTime(),
-      cashedX100: r.cashed_x100 === null ? null : Number(r.cashed_x100),
-      winCents: Number(r.win_cents), settled: r.settled, busted: r.busted,
-    };
-  }
-
-  async crashCashout(sessionId, roundId, { multX100, minCashoutX100 }) {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      const { rows } = await client.query(
-        `SELECT r.*, s.player_id, p.balance_cents
-           FROM crash_rounds r
-           JOIN game_sessions s ON s.id = r.session_id
-           JOIN players p ON p.id = s.player_id
-          WHERE r.id = $1 AND r.session_id = $2 FOR UPDATE`,
-        [roundId, sessionId],
-      );
-      if (rows.rowCount === 0) throw httpError(404, 'Round non trovato');
-
-      const r = rows[0];
-      const balanceCents = Number(r.balance_cents);
-      const round = {
-        id: r.id, sessionId, nonce: Number(r.nonce), betCents: Number(r.bet_cents),
-        crashX100: Number(r.crash_x100), startedAt: new Date(r.started_at).getTime(),
-        cashedX100: r.cashed_x100 === null ? null : Number(r.cashed_x100),
-        winCents: Number(r.win_cents), settled: r.settled, busted: r.busted,
-      };
-
-      if (round.cashedX100 !== null) {
-        await client.query('COMMIT');
-        return { round, balanceCents, already: true, busted: false, winCents: round.winCents };
-      }
-      if (multX100 < minCashoutX100) throw httpError(400, 'Incasso non valido');
-
-      if (multX100 >= round.crashX100) {
-        await client.query('UPDATE crash_rounds SET settled = true, busted = true, crash_revealed = true WHERE id = $1', [roundId]);
-        await client.query('COMMIT');
-        return { round: { ...round, settled: true, busted: true }, balanceCents, busted: true };
-      }
-
-      const winCents = Math.round((round.betCents * multX100) / 100);
-      await client.query(
-        `UPDATE crash_rounds
-            SET cashed_x100 = $2, win_cents = $3, settled = true, crash_revealed = true
-          WHERE id = $1`,
-        [roundId, multX100, winCents],
-      );
-      await client.query('UPDATE players SET balance_cents = balance_cents + $2 WHERE id = $1', [r.player_id, winCents]);
-      await client.query(
-        'UPDATE game_sessions SET total_win_cents = total_win_cents + $2, last_seen_at = now() WHERE id = $1',
-        [sessionId, winCents],
-      );
-      await client.query('COMMIT');
-
-      return {
-        round: { ...round, cashedX100: multX100, winCents, settled: true },
-        balanceCents: balanceCents + winCents,
-        busted: false,
-        winCents,
-      };
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
-
-  async settleCrash(sessionId, roundId) {
-    const { rows } = await this.pool.query(
-      `UPDATE crash_rounds SET settled = true
-        WHERE id = $1 AND session_id = $2
-        RETURNING *, (SELECT balance_cents FROM players p JOIN game_sessions s ON s.player_id = p.id WHERE s.id = $2) AS balance_cents`,
-      [roundId, sessionId],
-    );
-    if (rows.rowCount === 0) throw httpError(404, 'Round non trovato');
-    const r = rows[0];
-    return {
-      round: {
-        id: r.id, sessionId, nonce: Number(r.nonce), betCents: Number(r.bet_cents),
-        crashX100: Number(r.crash_x100), startedAt: new Date(r.started_at).getTime(),
-        cashedX100: r.cashed_x100 === null ? null : Number(r.cashed_x100),
-        winCents: Number(r.win_cents), settled: true, busted: r.busted,
-      },
-      balanceCents: Number(r.balance_cents),
     };
   }
 

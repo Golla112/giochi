@@ -5,7 +5,6 @@ import { STAGE } from './config.js';
 import { api } from './api.js';
 import { audio } from './audio.js';
 import { SlotGame } from './game.js';
-import { CrashGame } from './crash.js';
 import { VirtualGame } from './virtual.js';
 import { renderLobby } from './lobby.js';
 import { closeModal } from './paytable.js';
@@ -85,11 +84,9 @@ async function openGame(id, launchSession = null) {
   try {
     const session = launchSession ?? (await api.restoreOrCreate(id));
     const kind = session.game?.kind;
-    game = kind === 'crash'
-      ? new CrashGame(app, session, { onExit: backToLobby })
-      : kind === 'virtual'
-        ? new VirtualGame(app, session, { onExit: backToLobby })
-        : new SlotGame(app, session, { onExit: backToLobby });
+    game = kind === 'virtual'
+      ? new VirtualGame(app, session, { onExit: backToLobby })
+      : new SlotGame(app, session, { onExit: backToLobby });
     await game.init();
     window.__slot = game;
     bootEl.classList.add('hidden');
