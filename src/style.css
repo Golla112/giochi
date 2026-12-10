@@ -250,6 +250,10 @@ html[data-theme="frutti"] body {
   .lobby-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+@media (min-width: 920px) {
+  .lobby-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 .slot-card {
   display: block;
   padding: 0;
@@ -274,12 +278,24 @@ html[data-theme="frutti"] body {
   aspect-ratio: 16 / 11;
   background-size: cover;
   background-position: center 18%;
+  overflow: hidden;
+}
+
+.slot-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  z-index: 0;
 }
 
 .slot-cover::after {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 1;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 35%, rgba(8, 3, 6, 0.86) 100%);
 }
 
@@ -291,23 +307,28 @@ html[data-theme="frutti"] body {
   height: 44%;
   max-width: 86%;
   object-fit: contain;
+  z-index: 2;
   filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.55));
 }
 
 .slot-badge {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 1;
-  padding: 5px 10px;
-  border-radius: 999px;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 4px 12px;
+  border-radius: 4px;
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 1.4px;
-  color: #1a0c03;
-  background: linear-gradient(180deg, #ffe9a8, #d69f2c);
+  color: #ffffff;
+  background: #d62828;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
+.slot-badge--novità { background: #f1c40f; color: #1a0c03; }
+.slot-badge--esclusiva { background: #1d3557; }
+.slot-badge--top { background: linear-gradient(180deg, #ffe9a8, #d69f2c); color: #1a0c03; }
 
 .slot-body {
   position: relative;

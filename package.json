@@ -11,6 +11,7 @@
     "build": "vite build",
     "start": "node --env-file-if-exists=.env server/index.js",
     "assets": "node tools/build-assets.js && node tools/build-audio.js",
+    "assets:pack": "node tools/build-pack.js",
     "simulate": "node tools/simulate.js",
     "tune": "node tools/tune.js",
     "report": "npm run report:nilo && npm run report:frutti && npm run report:cleo && npm run report:drago && npm run report:valhalla && npm run report:abisso && npm run report:orbita && npm run report:zucchero",

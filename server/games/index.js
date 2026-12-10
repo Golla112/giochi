@@ -10,65 +10,15 @@
  * verifica con la Monte Carlo (`npm run report <game>`).
  */
 
+import fs from 'node:fs';
+
 import { createMath } from './math.js';
+import { LINES_5, LINES_10, LINES_12, LINES_15, LINES_20, LINES_25, LINES_30, LINES_40 } from './linesets.js';
 
 const BET_OPTIONS = [20, 40, 100, 200, 500, 1000];
 
 /** Target RTP di tutto il catalogo: si centra col tuner, non a mano. */
 export const TARGET_RTP = 0.6;
-
-/** 5 linee classiche del fruttato: orizzontali + due diagonali. */
-const LINES_5 = [
-  [1, 1, 1, 1, 1],
-  [0, 0, 0, 0, 0],
-  [2, 2, 2, 2, 2],
-  [0, 1, 2, 1, 0],
-  [2, 1, 0, 1, 2],
-];
-
-/** 20 linee del gioco egizio (le stesse di sempre). */
-const LINES_20 = [
-  [1, 1, 1, 1, 1],
-  [0, 0, 0, 0, 0],
-  [2, 2, 2, 2, 2],
-  [0, 1, 2, 1, 0],
-  [2, 1, 0, 1, 2],
-  [1, 0, 0, 0, 1],
-  [1, 2, 2, 2, 1],
-  [0, 0, 1, 2, 2],
-  [2, 2, 1, 0, 0],
-  [1, 0, 1, 0, 1],
-  [1, 2, 1, 2, 1],
-  [0, 1, 1, 1, 0],
-  [2, 1, 1, 1, 2],
-  [0, 1, 0, 1, 0],
-  [2, 1, 2, 1, 2],
-  [1, 1, 0, 1, 1],
-  [1, 1, 2, 1, 1],
-  [0, 2, 1, 2, 0],
-  [2, 0, 1, 0, 2],
-  [0, 2, 0, 2, 0],
-];
-
-/** 25 linee del tempio di Cleopatra: le 20 classiche piu' cinque varianti. */
-const LINES_25 = [
-  ...LINES_20,
-  [0, 0, 1, 1, 1],
-  [2, 2, 1, 1, 1],
-  [1, 0, 0, 1, 2],
-  [1, 2, 2, 1, 0],
-  [2, 0, 0, 2, 0],
-];
-
-/** 30 linee: le 25 del tempio piu' cinque varianti "a V". */
-const LINES_30 = [
-  ...LINES_25,
-  [1, 0, 0, 0, 0],
-  [1, 2, 2, 2, 2],
-  [0, 1, 2, 2, 2],
-  [2, 1, 0, 0, 0],
-  [1, 2, 1, 0, 1],
-];
 
 const NILO = {
   id: 'nilo',
@@ -255,9 +205,6 @@ const DRAGO = {
   defaultBet: 200,
 };
 
-/** 15 linee: le prime quindici del set classico (orizzontali, diagonali, zigzag). */
-const LINES_15 = LINES_20.slice(0, 15);
-
 const VALHALLA = {
   id: 'valhalla',
   name: 'Valhalla',
@@ -308,9 +255,6 @@ const VALHALLA = {
   defaultBet: 200,
 };
 
-/** 10 linee: le prime dieci del set classico. */
-const LINES_10 = LINES_20.slice(0, 10);
-
 const ABISSO = {
   id: 'abisso',
   name: 'Abisso',
@@ -356,21 +300,6 @@ const ABISSO = {
   betOptions: BET_OPTIONS,
   defaultBet: 200,
 };
-
-/** 40 linee: le 30 del drago piu' dieci varianti. */
-const LINES_40 = [
-  ...LINES_30,
-  [0, 0, 0, 1, 0],
-  [2, 2, 2, 1, 2],
-  [0, 1, 1, 2, 1],
-  [2, 1, 1, 0, 1],
-  [1, 0, 1, 2, 1],
-  [0, 2, 1, 0, 0],
-  [2, 0, 1, 2, 2],
-  [0, 1, 2, 1, 1],
-  [2, 1, 0, 1, 1],
-  [1, 1, 2, 2, 1],
-];
 
 const ORBITA = {
   id: 'orbita',
@@ -423,9 +352,6 @@ const ORBITA = {
   defaultBet: 200,
 };
 
-/** 12 linee: le prime dodici del set classico. */
-const LINES_12 = LINES_20.slice(0, 12);
-
 const ZUCCHERO = {
   id: 'zucchero',
   name: 'Zucchero',
@@ -477,6 +403,19 @@ const ZUCCHERO = {
   defaultBet: 200,
 };
 
+/** Pack generato da tools/build-pack.js (92 slot). Se il file non c'e', il
+ * catalogo resta quello storico: il server parte comunque. */
+function loadPack() {
+  try {
+    const file = new URL('./pack.json', import.meta.url);
+    if (!fs.existsSync(file)) return [];
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    console.warn(`[games] pack.json non leggibile: ${err.message}`);
+    return [];
+  }
+}
+
 /** Cache: la definizione viene costruita una volta sola all'avvio. */
 const REGISTRY = new Map();
 
@@ -485,7 +424,7 @@ function load(def) {
   return REGISTRY.get(def.id);
 }
 
-export const GAME_DEFS = [NILO, FRUTTI, CLEO, DRAGO, VALHALLA, ABISSO, ORBITA, ZUCCHERO];
+export const GAME_DEFS = [NILO, FRUTTI, CLEO, DRAGO, VALHALLA, ABISSO, ORBITA, ZUCCHERO, ...loadPack()];
 
 
 /**
@@ -529,6 +468,7 @@ export function catalog() {
     return {
       id: g.id,
       name: g.name,
+      badge: def.badge ?? null,
       tagline: g.tagline,
       theme: g.theme,
       kind: 'slot',

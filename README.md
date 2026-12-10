@@ -1,6 +1,8 @@
-# Slot HTML5 — otto slot 5×3 e un crash game, pronti da collegare a uno sportsbook
+# Slot HTML5 — 100 slot 5×3 e un crash game, pronti da collegare a uno sportsbook
 
-Otto slot complete e un crash game, pensati per il telefono:
+Cento slot complete e un crash game, pensati per il telefono. Le prime otto
+sono disegnate a mano; le altre 92 sono generate dal pack (vedi
+[Le 100 slot](#le-100-slot)):
 
 | Gioco | Linee | Wild | Scatter | Bonus |
 |---|---|---|---|---|
@@ -26,6 +28,46 @@ Le otto slot sono tarate a **RTP 60,00%**, Aviator a **55,00%**.
 **L'RTP non compare da nessuna parte nell'interfaccia**: non nel pannello, non nel
 paytable, non nella configurazione che arriva al browser. Il valore resta
 interrogabile solo lato operatore (`/api/rtp/:game`).
+
+---
+
+## Le 100 slot
+
+Alle otto slot storiche se ne aggiungono **92 generate** da
+`tools/build-pack.js`: stesso motore (5 rulli, 3 righe, RTP analitico esatto),
+ma nome, tema, paytable, strisce, numero di linee e asset propri per ogni gioco.
+
+| Mondo | Tema | Giochi |
+|---|---|---|
+| Corona | corona e gemme | 8 |
+| Tuono | fulmini e monete | 8 |
+| Olimpo | dei e calici | 8 |
+| Egitto | piramidi e faraoni | 8 |
+| Frutta | ciliegie e uva | 8 |
+| Pirata | teschi e navi | 8 |
+| Spazio | pianeti e supernove | 8 |
+| Oceano | sirene e abissi | 8 |
+| Dolce | caramelle e torte | 8 |
+| Giungla | serpenti e tigri | 8 |
+| Nordico | runa e martelli | 6 |
+| Show | maschere e cabaret | 6 |
+| **Totale** | | **92** |
+
+Ogni gioco ha nome commerciale proprio, palette dedicata, scena di fondale
+scelta da una rotazione globale (cosi' le copertine vicine non si ripetono),
+simboli procedurali (5 icone + 5 carte + wild + scatter), cornice, logo su una
+o due righe con kicker e badge promozionale (`PROMO`, `NOVITÀ`, `ESCLUSIVA`,
+`TOP`). Fondale, cornice e logo sono generati per ogni singolo gioco.
+
+```bash
+npm run assets:pack     # definizioni + taratura RTP + asset dei 92 giochi
+node tools/simulate.js --game corona-splendente --spins 200000   # verifica Monte Carlo
+node tools/verify.js --game corona-splendente --seed <seed> --client <client> --nonce 0
+```
+
+Tutti i 92 giochi sono tarati a **60,0000%** di RTP analitico come le slot
+storiche, e come loro sono collegabili al sito con lo stesso embed:
+`/?embed=1&game=corona-splendente&launch=<token>`.
 
 ---
 
