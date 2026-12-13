@@ -414,14 +414,6 @@ export class SlotGame {
     left.position.set(30, BOX.footer.y + 6);
     left.alpha = 0.55;
     this.app.stage.addChild(left);
-
-    const right = makeText('DEMO', {
-      size: 13, fill: this.theme.textDim, weight: '700', letterSpacing: 2, shadow: false,
-    });
-    right.anchor.set(1, 0.5);
-    right.position.set(STAGE.w - 30, BOX.footer.y + 6);
-    right.alpha = 0.55;
-    this.app.stage.addChild(right);
   }
 
   #buildOverlay() {
