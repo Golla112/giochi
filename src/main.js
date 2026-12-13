@@ -135,7 +135,13 @@ async function main() {
   // firmato emesso da POST /api/operator/session (non ne viene creata una nuova).
   if (embed.active) {
     const id = catalog.some((g) => g.id === embed.game) ? embed.game : catalog[0].id;
-    const session = embed.launch ? await api.launch(embed.launch) : null;
+    // Dentro il sito dell'operatore il gioco gira SOLO sulla sessione firmata:
+    // senza token non si usa la sessione salvata nel browser (o una demo), che
+    // avrebbe un credito suo e non toccherebbe mai il conto del giocatore.
+    if (!embed.launch) {
+      throw new Error('Apri il gioco dal sito: manca la sessione firmata.');
+    }
+    const session = await api.launch(embed.launch);
     lobbyEl.classList.add('hidden');
     await openGame(id, session);
     bridge.ready({ game: id, sessionId: session?.sessionId ?? null, balanceCents: session?.balanceCents ?? null });
