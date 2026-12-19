@@ -226,20 +226,29 @@ app.post('/api/operator/session', handle(async (req, res) => {
   });
   if (!ok) throw new GameError(401, 'Firma operatore non valida');
 
-  const state = await store.openSession({
+  // In produzione: saldo letto dal wallet dello sportsbook via API.
+  const rawBalance = req.body?.balanceCents;
+  const operatorBalance = rawBalance !== undefined && rawBalance !== null && rawBalance !== '';
+  const startingBalanceCents = operatorBalance ? Number(rawBalance) : config.demoBalanceCents;
+  if (!Number.isInteger(startingBalanceCents) || startingBalanceCents < 0) {
+    throw new GameError(400, 'balanceCents non valido');
+  }
+
+  let state = await store.openSession({
     playerRef,
     game: cleanGame(req.body?.game),
     clientSeed: req.body?.clientSeed,
-    // Saldo iniziale della sessione: fornito dal backend dell'operatore (firmato).
-    // Validato e limitato per evitare valori fuori range.
-    startingBalanceCents: (() => {
-      const raw = req.body?.balanceCents;
-      if (raw === undefined || raw === null || raw === '') return config.demoBalanceCents;
-      const n = Number(raw);
-      if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) return config.demoBalanceCents;
-      return Math.min(n, 10_000_000);
-    })(),
+    startingBalanceCents,
   });
+
+  // Il credito della slot deve essere il saldo del conto. Se il playerRef
+  // esisteva gia' (stesso giocatore riaperto), il wallet tiene il saldo di
+  // quando e' nato e la slot mostra un credito diverso dal conto: lo
+  // riallineiamo al saldo dichiarato dall'operatore.
+  if (operatorBalance && state.player.balanceCents !== startingBalanceCents) {
+    await store.topUp(state.player.id, startingBalanceCents);
+    state = await store.load(state.session.id);
+  }
   // Token per aprire *questa* sessione dentro il sito dell'operatore
   // (iframe/componente): scade in 15 minuti e non ricrea nulla al reload.
   res.json({
