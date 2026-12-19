@@ -375,5 +375,61 @@ export const money = (cents) => {
   return `${v} €`;
 };
 
-/** Tema di un gioco, con fallback sul primo. */
-export const themeOf = (id) => THEMES[id] ?? THEMES.nilo;
+/** Hash deterministico di una stringa (per variazioni per-slot). */
+function hashStr(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/** Sposta tonalita'/saturazione/luminosita' di un colore hex (numero). */
+function shiftColor(num, hueDeg, satMul, lightAdd) {
+  const hex = '#' + num.toString(16).padStart(6, '0');
+  const [r0, g0, b0] = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)].map((v) => v / 255);
+  const max = Math.max(r0, g0, b0);
+  const min = Math.min(r0, g0, b0);
+  const l0 = (max + min) / 2;
+  let h = 0;
+  let s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l0 > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r0) h = ((g0 - b0) / d + (g0 < b0 ? 6 : 0)) / 6;
+    else if (max === g0) h = ((b0 - r0) / d + 2) / 6;
+    else h = ((r0 - g0) / d + 4) / 6;
+  }
+  h = ((((h * 360 + hueDeg) % 360) + 360) % 360) / 360;
+  s = Math.max(0, Math.min(1, s * satMul));
+  const l = Math.max(0.04, Math.min(0.96, l0 + lightAdd));
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const to = (t) => {
+    let x = t;
+    if (x < 0) x += 1;
+    if (x > 1) x -= 1;
+    if (x < 1 / 6) return p + (q - p) * 6 * x;
+    if (x < 1 / 2) return q;
+    if (x < 2 / 3) return p + (q - p) * (2 / 3 - x) * 6;
+    return p;
+  };
+  const c = (v) => Math.round(Math.max(0, Math.min(255, v * 255)));
+  return (c(to(h + 1 / 3)) << 16) | (c(to(h)) << 8) | c(to(h - 1 / 3));
+}
+
+/** Tema di un gioco, con fallback sul primo.
+ *  Se viene passato un `seed` (id della slot), il tema base viene variato
+ *  per-slot, cosi' ogni slot ha una macchina visivamente distinta. */
+export const themeOf = (id, seed) => {
+  const base = THEMES[id] ?? THEMES.nilo;
+  if (!seed || seed === id) return base;
+  const h = hashStr(seed);
+  const hueDeg = h % 360;
+  const satMul = 0.9 + ((h >>> 8) % 4) * 0.08;
+  const lightAdd = (((h >>> 16) % 5) - 2) * 0.04;
+  const out = {};
+  for (const k of THEME_KEYS) out[k] = shiftColor(base[k], hueDeg, satMul, lightAdd);
+  return out;
+};

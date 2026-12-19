@@ -113,7 +113,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#240208', deep: '#3a0a10', mid: '#7a1220', light: '#e8b23a', rim: '#fff0c0', aura: '#c02a3a' },
     icons: ['crown', 'gem', 'chalice', 'star', 'bell', 'coin', 'mask', 'sun'],
-    names: ['Corona Splendente', 'Corona Extra', 'Corona d\'Oro 1000', 'Corona Reale Buy Bonus', 'Scettro Supremo', 'Gemme della Corona', 'Regina d\'Oro', 'Trono Dorato'],
+    names: ['Royal Crown', 'Crown Royale', 'Golden Crown 1000', 'Crown Bonus Buy', 'Supreme Scepter', 'Crown Gems', 'Golden Queen', 'Golden Throne'],
   },
   {
     key: 'tuono',
@@ -125,7 +125,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#040a1e', deep: '#0a1a3e', mid: '#123a8a', light: '#3ad0ff', rim: '#d8f8ff', aura: '#2a6ae0' },
     icons: ['coin', 'bolt', 'crown', 'star', 'gem', 'sun', 'bell', 'dice'],
-    names: ['Monete del Tuono', 'Tuono d\'Oro XXL', 'Blitz d\'Oro Infinito', 'Blitz d\'Oro Ultimate', 'Multimoneta', 'Fulmine d\'Oro', 'Tempesta di Monete', 'Scossa d\'Oro'],
+    names: ['Thunder Coins', 'Golden Thunder XXL', 'Blitz Gold Infinite', 'Blitz Gold Ultimate', 'Multi Coin', 'Golden Lightning', 'Coin Storm', 'Golden Shock'],
   },
   {
     key: 'olimpo',
@@ -137,7 +137,7 @@ const WORLDS = [
     bonusText: 'FREE',
     palette: { ink: '#0a0a1e', deep: '#141a3e', mid: '#2a3a7a', light: '#7ac8ff', rim: '#fff6d0', aura: '#c8a02a' },
     icons: ['bolt', 'chalice', 'crown', 'sun', 'star', 'gem', 'eye', 'mask'],
-    names: ['Porte dell\'Olimpo', 'Porte dell\'Olimpo 2500', 'Furia di Zeus', 'Dei Furiosi Olimpo 2', 'Fortuna Divina d\'Oro', 'Olimpo d\'Inverno 1000', 'Ira di Poseidone', 'Atena Suprema'],
+    names: ['Gates of Olympus', 'Gates of Olympus 2500', 'Zeus Fury', 'Olympus Gods 2', 'Divine Fortune Gold', 'Winter Olympus 1000', 'Poseidon Wrath', 'Supreme Athena'],
   },
   {
     key: 'egitto',
@@ -149,7 +149,7 @@ const WORLDS = [
     bonusText: 'BOOK',
     palette: { ink: '#1a0c04', deep: '#2e1806', mid: '#7a4a12', light: '#f0c060', rim: '#fff2c0', aura: '#c8801e' },
     icons: ['pyramid', 'eye', 'sun', 'coin', 'star', 'gem', 'mask', 'bell'],
-    names: ['Faraone Deluxe', 'Oro del Faraone', 'Libro di Ra', 'Ankh Supremo', 'Piramide di Fuoco', 'Cleo d\'Oro', 'Occhio di Horus', 'Tesoro del Nilo'],
+    names: ['Pharaoh Deluxe', 'Pharaoh Gold', 'Book of Ra', 'Supreme Ankh', 'Pyramid of Fire', 'Golden Cleo', 'Eye of Horus', 'Treasure of the Nile'],
   },
   {
     key: 'frutta',
@@ -161,7 +161,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#2a0408', deep: '#4a0810', mid: '#a01a12', light: '#ffd24a', rim: '#fff6c0', aura: '#e0381a' },
     icons: ['cherry', 'grapes', 'lemon', 'watermelon', 'star', 'bell', 'coin', 'crown'],
-    names: ['Frutti Roventi', 'Tutti Frutti Crazy Wild', 'Sette Rovente', 'Mela d\'Oro', 'Frutti Caldi Deluxe', 'Ciliegia Fortunata', 'Anguria Boom', 'Uva d\'Oro'],
+    names: ['Hot Fruits', 'Crazy Wild Fruits', 'Burning Seven', 'Golden Apple', 'Hot Fruits Deluxe', 'Lucky Cherry', 'Watermelon Boom', 'Golden Grapes'],
   },
   {
     key: 'pirata',
@@ -173,7 +173,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#04100e', deep: '#0a2420', mid: '#1a4a3a', light: '#e8b23a', rim: '#ffe9a8', aura: '#2f8a6a' },
     icons: ['skull', 'anchor', 'sword', 'ship', 'coin', 'star', 'mask', 'gem'],
-    names: ['I Pirati 5', 'Teschio d\'Oro', 'Tesoro del Corsaro', 'Capitano Boom', 'Nave Fantasma', 'Lama del Pirata', 'Isola del Tesoro', 'Bottino d\'Oro'],
+    names: ['Pirates 5', 'Golden Skull', 'Corsair Treasure', 'Captain Boom', 'Ghost Ship', 'Pirate Blade', 'Treasure Island', 'Golden Loot'],
   },
   {
     key: 'spazio',
@@ -185,7 +185,7 @@ const WORLDS = [
     bonusText: 'FREE',
     palette: { ink: '#03020a', deep: '#0a0618', mid: '#1a0e3a', light: '#22e0ff', rim: '#ff8ad8', aura: '#8a4ad8' },
     icons: ['planet', 'star', 'moon', 'bolt', 'eye', 'gem', 'coin', 'sun'],
-    names: ['Scintilla Stellare', 'Supernova 7', 'Galassia d\'Oro', 'Stazione Zero', 'Disco Volante', 'Cometa d\'Oro', 'Pianeta Fortuna', 'Buco Nero Cash'],
+    names: ['Star Spark', 'Supernova 7', 'Golden Galaxy', 'Station Zero', 'Flying Saucer', 'Golden Comet', 'Fortune Planet', 'Black Hole Cash'],
   },
   {
     key: 'oceano',
@@ -197,7 +197,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#01100f', deep: '#05222c', mid: '#0c4555', light: '#4fd8c8', rim: '#d8fff8', aura: '#2f8a72' },
     icons: ['wave', 'anchor', 'gem', 'star', 'moon', 'coin', 'eye', 'bell'],
-    names: ['Il Pescatore Fortunato', 'Kraken Cash', 'Perla Nera', 'Onda Gigante', 'Sirena d\'Oro', 'Fossa Abissale', 'Barriera di Corallo', 'Tridente d\'Oro'],
+    names: ['Lucky Fisherman', 'Kraken Cash', 'Black Pearl', 'Giant Wave', 'Golden Mermaid', 'Abyss Pit', 'Coral Reef', 'Golden Trident'],
   },
   {
     key: 'dolce',
@@ -209,7 +209,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#150618', deep: '#2c0e2c', mid: '#5a1a52', light: '#ff8ac0', rim: '#fff0f8', aura: '#5fe0b0' },
     icons: ['cherry', 'bell', 'star', 'crown', 'coin', 'dice', 'mask', 'gem'],
-    names: ['Caramella Pazza', 'Dolce Vita', 'Lecca-Lecca', 'Cupcake Fortuna', 'Torta di Compleanno', 'Gelato Magico', 'Slurp!', 'Zucchero Filato'],
+    names: ['Crazy Candy', 'Sweet Life', 'Lollipop', 'Fortune Cupcake', 'Birthday Cake', 'Magic Ice Cream', 'Slurp!', 'Cotton Candy'],
   },
   {
     key: 'giungla',
@@ -221,7 +221,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#02100a', deep: '#06251a', mid: '#14562c', light: '#8fe07a', rim: '#d8ffb0', aura: '#2f9e5a' },
     icons: ['leaf', 'snake', 'eye', 'moon', 'star', 'gem', 'sun', 'bell'],
-    names: ['Tigre d\'Oro', 'Serpente Selvaggio', 'Pappagallo Fortuna', 'Scimmia Cash', 'Foresta Incantata', 'Rana d\'Oro', 'Coccodrillo Boom', 'Banana d\'Oro'],
+    names: ['Golden Tiger', 'Wild Snake', 'Fortune Parrot', 'Cash Monkey', 'Enchanted Forest', 'Golden Frog', 'Crocodile Boom', 'Golden Banana'],
   },
   {
     key: 'nordico',
@@ -233,7 +233,7 @@ const WORLDS = [
     bonusText: 'RUNES',
     palette: { ink: '#02080d', deep: '#061420', mid: '#0a2a46', light: '#4fc0ff', rim: '#eafcff', aura: '#6fffd0' },
     icons: ['hammer', 'sword', 'moon', 'star', 'crown', 'gem', 'eye', 'bolt'],
-    names: ['Valhalla d\'Oro', 'Mjolnir', 'Loki Cash', 'Lupo di Fuoco', 'Runa del Nord', 'Ghiaccio Eterno'],
+    names: ['Golden Valhalla', 'Mjolnir', 'Loki Cash', 'Fire Wolf', 'Rune of the North', 'Eternal Ice'],
   },
   {
     key: 'show',
@@ -245,7 +245,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#14020a', deep: '#2a0618', mid: '#6a123a', light: '#ffb03a', rim: '#fff0c0', aura: '#e02a8a' },
     icons: ['mask', 'dice', 'star', 'crown', 'bell', 'coin', 'gem', 'sun'],
-    names: ['Chicago d\'Oro 2', 'Jolly Express', 'Jazz Club', 'Disco Fever', 'Maschera d\'Oro', 'Gran Varietà'],
+    names: ['Golden Chicago 2', 'Jolly Express', 'Jazz Club', 'Disco Fever', 'Golden Mask', 'Grand Variety'],
   },
 ];
 
@@ -263,15 +263,54 @@ const SCALE_PLAN = [1, 0.86, 1.14, 0.94, 1.24, 0.8, 1.06, 0.9];
 const FS_PLAN = [true, true, false, true, true, true, false, true];
 const COUNT_PLAN = [14, 12, 12, 10, 10, 9, 8, 6, 5, 4];
 
-const entries = [];
-for (const world of WORLDS) {
-  world.names.forEach((name, j) => {
-    entries.push({ world, name, index: entries.length, styleIndex: j });
-  });
-}
+/** Slot specifiche richieste (casino reali). Sostituiscono il pack generico. */
+const CUSTOM_SLOTS = [
+  { name: 'Shining Crown', world: 'corona' },
+  { name: 'Warlords Crystals Of Power', world: 'nordico' },
+  { name: 'Extra Crown', world: 'corona' },
+  { name: 'Book Of Ra Deluxe', world: 'egitto' },
+  { name: 'Christmas Buffalo Blitz III', world: 'olimpo' },
+  { name: 'Gold Blitz Infinite', world: 'tuono' },
+  { name: 'Starburst', world: 'spazio' },
+  { name: 'Pirots 5', world: 'pirata' },
+  { name: 'Phoenix Frenzy Triple Win', world: 'show' },
+  { name: 'Voltage Blitz Christmas', world: 'tuono' },
+  { name: 'Pierino Tenta La Fortuna', world: 'show' },
+  { name: 'Cygnus 7', world: 'spazio' },
+  { name: "Double Mummy's Jewels 1000", world: 'egitto' },
+  { name: '4 Express Trains Hold and Win', world: 'show' },
+  { name: 'Shining Crown Buy Bonus', world: 'corona' },
+  { name: 'Jelly Express', world: 'dolce' },
+  { name: 'Royal Secrets', world: 'corona' },
+  { name: 'Golden Winner Bonus Cherries', world: 'frutta' },
+  { name: 'Tasty Bonanza Max Scatter', world: 'dolce' },
+  { name: 'Le Vampire', world: 'show' },
+  { name: 'Sweet Bonanza Xmas 2500', world: 'dolce' },
+  { name: 'Pharaoh Gold', world: 'egitto' },
+  { name: 'Pharaoh Deluxe', world: 'egitto' },
+  { name: 'Pierino Crazy Wild', world: 'frutta' },
+  { name: 'Zeus Divine Fur', world: 'olimpo' },
+  { name: 'Thunder Coins XXL Multicoin', world: 'tuono' },
+  { name: 'D10S Maradona', world: 'show' },
+  { name: '4 Supershiny Diamonds Hold and Win', world: 'corona' },
+  { name: 'Gates of Olympus', world: 'olimpo' },
+  { name: 'Book of Dead', world: 'egitto' },
+  { name: 'Sweet Bonanza', world: 'dolce' },
+  { name: 'Big Bass Bonanza', world: 'oceano' },
+  { name: 'Reactoonz', world: 'spazio' },
+  { name: 'Moon Princess', world: 'olimpo' },
+];
 
-if (entries.length !== 92) {
-  throw new Error(`Il pack deve contenere 92 giochi (8 storici + 92 = 100), trovati ${entries.length}`);
+const entries = [];
+const worldByKey = Object.fromEntries(WORLDS.map((w) => [w.key, w]));
+CUSTOM_SLOTS.forEach(({ name, world }, j) => {
+  const w = worldByKey[world];
+  if (!w) throw new Error(`world sconosciuto: ${world}`);
+  entries.push({ world: w, name, index: entries.length, styleIndex: j % w.names.length });
+});
+
+if (entries.length === 0) {
+  throw new Error('Nessuna slot custom');
 }
 
 const SYMBOLS = ['ten', 'jack', 'queen', 'king', 'ace', 'p1', 'p2', 'p3', 'p4', 'p5', 'wild', 'scatter'];
@@ -280,16 +319,19 @@ function iconsOf(world, styleIndex) {
   return Array.from({ length: 5 }, (_, k) => world.icons[(styleIndex + k) % world.icons.length]);
 }
 
-function paletteOf(world, styleIndex) {
+function paletteOf(world, styleIndex, globalIndex) {
   const base = world.palette;
-  const dh = ((styleIndex % 5) - 2) * 18 + (styleIndex >= 5 ? 22 : 0) + (world.key.length * 7);
-  const ds = styleIndex % 2 === 0 ? 1.2 : 0.92;
-  const dl = ((styleIndex % 4) - 1.5) * 0.08;
+  const dh = (((globalIndex ?? styleIndex) % 7) - 3) * 26 + ((styleIndex % 5) - 2) * 12 + (world.key.length * 7);
+  const ds = 0.95 + (globalIndex % 3) * 0.22;
+  const dl = (((globalIndex ?? styleIndex) % 5) - 2) * 0.08;
   return {
     ...base,
+    ink: adjustHsl(base.ink, dh * 0.35, 1, dl * 0.4),
+    deep: adjustHsl(base.deep, dh * 0.5, ds * 0.9, dl * 0.6),
     light: adjustHsl(base.light, dh, ds, dl),
     mid: adjustHsl(base.mid, dh * 0.6, ds, dl * 0.6),
     aura: adjustHsl(base.aura, dh, ds, dl),
+    rim: adjustHsl(base.rim, dh * 0.4, 1, dl * 0.2),
   };
 }
 
@@ -340,7 +382,7 @@ function makeDef(entry, scale) {
     id,
     name,
     badge: BADGES[index % BADGES.length],
-    tagline: `${lines} linee · ${world.key}${freeSpins ? ' · free spins' : ' · niente bonus'}`,
+    tagline: `${lines} linee${freeSpins ? ' · Free Spins' : ' · Classic'} · RTP certificato`,
     theme: world.theme,
     world: world.key,
     symbolOrder: SYMBOLS,
@@ -478,8 +520,8 @@ const bgDefs = (p) => `<defs>
     <stop offset="0" stop-color="#000" stop-opacity="0.3"/><stop offset="0.55" stop-color="#000" stop-opacity="0.08"/>
     <stop offset="1" stop-color="#000" stop-opacity="0"/>
   </linearGradient>
-  <radialGradient id="vig" cx="0.5" cy="0.38" r="0.8">
-    <stop offset="0.5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.72"/>
+  <radialGradient id="vig" cx="0.5" cy="0.38" r="0.85">
+    <stop offset="0.45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.85"/>
   </radialGradient>
   <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
     <stop offset="0" stop-color="${p.rim}" stop-opacity="0.55"/><stop offset="1" stop-color="${p.rim}" stop-opacity="0"/>
@@ -727,7 +769,7 @@ function sceneSvg(scene, palette, seed, hero) {
   const W = STAGE.w;
   const H = STAGE.h;
   const rnd = mulberry32(seed);
-  const pal = { ...palette, hero, heroOp: 0.46 };
+  const pal = { ...palette, hero, heroOp: 0.55 };
   const body = SCENES[scene](pal, rnd, W, H);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   ${bgDefs(pal)}
@@ -836,9 +878,11 @@ async function titleImage(name, world, palette, styleIndex) {
   const layers = [{ input: kickerPng, left: Math.round((W - kickerW) / 2), top: padY }];
   let y = padY + 16 + 6;
   for (let i = 0; i < linePngs.length; i++) {
-    const shadow = await sharp(linePngs[i]).blur(10).modulate({ brightness: 0.03, saturation: 0 }).png().toBuffer();
+    const glow = await sharp(linePngs[i]).blur(22).modulate({ brightness: 1.6, saturation: 1.4 }).png().toBuffer();
+    const shadow = await sharp(linePngs[i]).blur(12).modulate({ brightness: 0.02, saturation: 0 }).png().toBuffer();
     const left = Math.round((W - sizes[i].width) / 2);
-    layers.push({ input: shadow, left, top: y + 6 });
+    layers.push({ input: glow, left, top: y - 2 });
+    layers.push({ input: shadow, left, top: y + 8 });
     layers.push({ input: linePngs[i], left, top: y });
     y += sizes[i].height + gap;
   }
@@ -882,7 +926,7 @@ let done = 0;
 for (const entry of entries) {
   const def = defs[entry.index];
   const world = entry.world;
-  const palette = paletteOf(world, entry.styleIndex);
+  const palette = paletteOf(world, entry.styleIndex, entry.index);
   const icons = iconsOf(world, entry.styleIndex);
   const dir = path.join(OUT, def.id);
   fs.mkdirSync(dir, { recursive: true });

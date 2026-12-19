@@ -60,17 +60,17 @@ function addNoise(buf, { start = 0, dur, vol = 0.2, lp = 0.25, hp = 0.001, attac
   }
 }
 
-/** Riverbero semplice a convoluzione con impulso esponenziale (corto). */
-function reverb(buf, mix = 0.22, decay = 0.35) {
+/** Riverbero a convoluzione con impulso esponenziale, piu' ricco e lungo. */
+function reverb(buf, mix = 0.28, decay = 0.55) {
   const len = Math.floor(SR * decay);
   const wet = new Float32Array(buf.length);
   for (let i = 0; i < buf.length; i++) {
     let acc = 0;
-    for (let k = 1; k < 6; k++) {
-      const d = Math.floor(len * (k / 6));
-      if (i - d >= 0) acc += buf[i - d] * Math.pow(0.55, k);
+    for (let k = 1; k < 10; k++) {
+      const d = Math.floor(len * (k / 10));
+      if (i - d >= 0) acc += buf[i - d] * Math.pow(0.62, k);
     }
-    wet[i] = acc / 3;
+    wet[i] = acc / 5;
   }
   for (let i = 0; i < buf.length; i++) buf[i] = buf[i] * (1 - mix) + wet[i] * mix;
 }
@@ -144,13 +144,16 @@ const files = {};
   files['scatter.wav'] = writeWav(path.join(OUT, 'scatter.wav'), b, 0.95);
 }
 
-// 5. Vincita piccola: arpeggio breve.
+// 5. Vincita piccola: arpeggio breve, piu' luminoso.
 {
-  const b = buffer(0.9);
-  const notes = [523.25, 659.25, 783.99];
-  notes.forEach((f, i) => addTone(b, { start: i * 0.075, dur: 0.5, freq: f, vol: 0.22, type: 'tri', release: 0.45 }));
-  addTone(b, { start: 0.22, dur: 0.5, freq: 1046.5, vol: 0.12, type: 'sine', release: 0.45 });
-  reverb(b, 0.25, 0.3);
+  const b = buffer(1.0);
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((f, i) => {
+    addTone(b, { start: i * 0.07, dur: 0.55, freq: f, vol: 0.24, type: 'tri', release: 0.5 });
+    addTone(b, { start: i * 0.07, dur: 0.55, freq: f * 2, vol: 0.08, type: 'sine', release: 0.5 });
+  });
+  addTone(b, { start: 0.3, dur: 0.6, freq: 1318.5, vol: 0.14, type: 'sine', release: 0.55 });
+  reverb(b, 0.28, 0.4);
   files['win.wav'] = writeWav(path.join(OUT, 'win.wav'), b, 0.9);
 }
 

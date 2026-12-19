@@ -12,7 +12,7 @@ const children = [];
 function run(name, args, color) {
   const child = spawn(process.execPath, args, {
     cwd: root,
-    env: { ...process.env, PORT: process.env.PORT || '3001' },
+    env: { ...process.env, PORT: process.env.PORT || '3001', ALLOW_DEMO: process.env.ALLOW_DEMO ?? 'true' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const prefix = `\x1b[${color}m[${name}]\x1b[0m`;

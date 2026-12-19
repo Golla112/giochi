@@ -114,7 +114,11 @@ export function symbolSvg(palette, icon) {
     </defs>
     <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#plq)"/>
     <rect x="8" y="8" width="240" height="240" rx="48" fill="none" stroke="url(#rimG)" stroke-width="6"/>
-    <rect x="8" y="8" width="240" height="112" rx="48" fill="#ffffff" opacity="0.09"/>
+    <rect x="8" y="8" width="240" height="112" rx="48" fill="#ffffff" opacity="0.12"/>
+    <rect x="8" y="136" width="240" height="112" rx="48" fill="#000000" opacity="0.22"/>
     <rect x="24" y="24" width="208" height="208" rx="36" fill="none" stroke="${p.ink}" stroke-width="3" opacity="0.55"/>
+    <circle cx="128" cy="128" r="62" fill="url(#ic)" opacity="0.08"/>
+    <ellipse cx="96" cy="80" rx="46" ry="26" fill="#ffffff" opacity="0.16"/>
+    <ellipse cx="128" cy="200" rx="70" ry="14" fill="#000000" opacity="0.35"/>
     ${iconWrap(ICONS[icon] ?? '', p.ink)}`;
 }

@@ -6,6 +6,9 @@ import { api } from './api.js';
 import { audio } from './audio.js';
 import { SlotGame } from './game.js';
 import { VirtualGame } from './virtual.js';
+import { CasinoGame } from './casino.js';
+import { loadSicilianCards } from './sicilian-cards.js';
+import { loadFrenchCards } from './french-cards.js';
 import { renderLobby } from './lobby.js';
 import { closeModal } from './paytable.js';
 import { embed, bridge } from './bridge.js';
@@ -41,7 +44,7 @@ function bootError(message) {
   bootEl.classList.remove('hidden');
   bootEl.innerHTML = `
     <div class="boot-card">
-      <div class="boot-logo">SLOT</div>
+      <div class="boot-logo">GOLDSPIN</div>
       <div class="boot-sub">Impossibile avviare il gioco</div>
       <p class="boot-error">${message}</p>
       <p class="boot-hint">Avvia il server con <code>npm run dev</code> e ricarica.</p>
@@ -84,9 +87,19 @@ async function openGame(id, launchSession = null) {
   try {
     const session = launchSession ?? (await api.restoreOrCreate(id));
     const kind = session.game?.kind;
+    // sette e mezzo: carica prima le scansioni delle carte siciliane ufficiali
+    if (kind === 'casino' && (id === 'setteemezzo' || entry?.theme === 'setteemezzo')) {
+      await loadSicilianCards();
+    }
+    // blackjack e baccarat: carte francesi ufficiali
+    if (kind === 'casino' && id !== 'roulette' && id !== 'setteemezzo' && entry?.theme !== 'setteemezzo') {
+      await loadFrenchCards();
+    }
     game = kind === 'virtual'
       ? new VirtualGame(app, session, { onExit: backToLobby })
-      : new SlotGame(app, session, { onExit: backToLobby });
+      : kind === 'casino'
+        ? new CasinoGame(app, session, { onExit: backToLobby })
+        : new SlotGame(app, session, { onExit: backToLobby });
     await game.init();
     window.__slot = game;
     bootEl.classList.add('hidden');

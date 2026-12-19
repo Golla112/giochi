@@ -96,6 +96,19 @@ export const api = {
     body: JSON.stringify({ sessionId, market, selection, stakeCents, roundId }),
   }),
 
+  // ── giochi da tavolo del casinò ──────────────────────────────────────
+  casinoState: (game, sessionId) => request(`/api/casino/${game}/state?sessionId=${encodeURIComponent(sessionId)}`),
+
+  casinoStart: (game, sessionId, payload) => request(`/api/casino/${game}/start`, {
+    method: 'POST',
+    body: JSON.stringify({ sessionId, ...payload }),
+  }),
+
+  casinoAction: (game, sessionId, action) => request(`/api/casino/${game}/action`, {
+    method: 'POST',
+    body: JSON.stringify({ sessionId, action }),
+  }),
+
   topUp: (sessionId) => request('/api/demo/topup', {
     method: 'POST',
     body: JSON.stringify({ sessionId }),

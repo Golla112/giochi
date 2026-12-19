@@ -1,9 +1,9 @@
 :root {
-  --bg: #0c0508;
-  --panel: #241106;
-  --gold: #d69f2c;
-  --gold-light: #ffe9a8;
-  --text: #f6ecd7;
+  --bg: #08030a;
+  --panel: #1a0a0e;
+  --gold: #e8b84b;
+  --gold-light: #fff2c8;
+  --text: #f8f0e0;
   --dim: #c9a878;
   --serif: Georgia, "Times New Roman", serif;
   --ui: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -90,6 +90,64 @@ html[data-theme="vfootball"] {
   border-radius: 16px;
   pointer-events: none;
   background: #081019;
+}
+
+/* Tavolo 3D dei giochi da casinò (three.js), sotto il canvas di Pixi. */
+.casino3d {
+  position: fixed;
+  z-index: 1;
+  display: block;
+  pointer-events: none;
+  background: #0a0710;
+}
+
+/* Card della lobby per i giochi da tavolo: immagine dedicata + velo scuro. */
+.slot-cover.casino-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: radial-gradient(circle at 50% 28%, #1f7a4c, #0a2a1b 72%);
+}
+.casino-cover-img { object-position: center 45%; }
+.casino-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.08) 72%);
+}
+.casino-cover--baccarat { background: radial-gradient(circle at 50% 28%, #1a5a78, #08202e 72%); }
+.casino-cover--roulette { background: radial-gradient(circle at 50% 28%, #1d7a52, #08301f 72%); }
+.casino-cover--setteemezzo { background: radial-gradient(circle at 50% 28%, #8a1d24, #2e060a 72%); }
+.casino-cover-mark {
+  position: absolute;
+  top: 12%;
+  z-index: 2;
+  font-size: 15px;
+  letter-spacing: 6px;
+  color: rgba(255, 233, 176, 0.5);
+}
+.casino-cover-title {
+  position: relative;
+  z-index: 2;
+  font-family: var(--serif);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #ffe9b0;
+  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.7);
+  text-align: center;
+  padding: 0 12px;
+}
+.casino-cover-sub {
+  position: relative;
+  z-index: 2;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: rgba(255, 240, 210, 0.75);
 }
 
 /* Flusso video con licenza dell'operatore (VITE_VIRTUAL_VIDEO_URL):
@@ -207,8 +265,9 @@ html[data-theme="frutti"] body {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background:
-    radial-gradient(900px 520px at 50% -10%, rgba(214, 159, 44, 0.14), transparent 65%),
-    linear-gradient(180deg, #150a14 0%, #0a040a 100%);
+    radial-gradient(1100px 620px at 50% -15%, rgba(232, 184, 75, 0.18), transparent 62%),
+    radial-gradient(700px 500px at 12% 88%, rgba(120, 40, 90, 0.12), transparent 60%),
+    linear-gradient(180deg, #12060e 0%, #060208 100%);
 }
 
 .lobby.hidden { display: none; }
@@ -235,10 +294,41 @@ html[data-theme="frutti"] body {
   letter-spacing: 2px;
   margin: 6px 0 4px;
   color: var(--gold-light);
-  text-shadow: 0 3px 26px rgba(214, 159, 44, 0.35);
+  text-shadow: 0 4px 30px rgba(232, 184, 75, 0.45);
 }
 
 .lobby-head p { margin: 0; color: var(--dim); font-size: 13px; letter-spacing: 1px; }
+
+.lobby-section { margin-bottom: 30px; }
+
+.lobby-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 2px 12px;
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--gold-light);
+}
+
+.lobby-section-title span {
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 1.6px;
+  font-weight: 500;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+
+.lobby-grid--casino { grid-template-columns: 1fr; }
+
+@media (min-width: 620px) {
+  .lobby-grid--casino { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 .lobby-grid {
   display: grid;
@@ -266,11 +356,24 @@ html[data-theme="frutti"] body {
   border-radius: 16px;
   overflow: hidden;
   position: relative;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(214, 159, 44, 0.22);
+  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(232, 184, 75, 0.28);
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
 
+.slot-card:hover { transform: translateY(-6px); box-shadow: 0 28px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(232, 184, 75, 0.65), 0 0 32px rgba(232, 184, 75, 0.35); }
 .slot-card:active { transform: scale(0.985); }
+.slot-card .slot-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.18) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 600ms ease;
+  pointer-events: none;
+}
+.slot-card:hover .slot-cover::after { transform: translateX(120%); }
+@keyframes titleGlow { 0%,100% { filter: drop-shadow(0 0 8px rgba(232,184,75,.55)); } 50% { filter: drop-shadow(0 0 22px rgba(232,184,75,.95)); } }
+.lobby-kicker { animation: titleGlow 2.6s ease-in-out infinite; }
 
 .slot-cover {
   position: relative;

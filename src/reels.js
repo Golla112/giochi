@@ -7,11 +7,17 @@
  * invisibile perche' il contenuto si ripete esattamente.
  */
 
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics, Sprite, BlurFilter } from 'pixi.js';
 import { GRID, themeOf } from './config.js';
 
 const easeOutQuart = (t) => 1 - (1 - t) ** 4;
 const easeOutQuint = (t) => 1 - (1 - t) ** 5;
+// Arrivo con leggero overshoot e assestamento del rullo.
+const easeOutBack = (t) => {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+};
 
 export class Reels extends Container {
   constructor({ textures, strips, symbolKeys, theme, onTick, onStop }) {
@@ -33,7 +39,9 @@ export class Reels extends Container {
     this.offsets = new Array(GRID.cols).fill(0);
     this.stops = new Array(GRID.cols).fill(0);
     this.idle = false;
-    this.idleSpeed = 0.34; // celle per millisecondo
+    // velocita' leggermente diversa per rullo: i rulli non sembrano una lastra unica
+    this.idleSpeeds = Array.from({ length: GRID.cols }, (_, r) => 0.30 + r * 0.018);
+    this.motionBlur = new BlurFilter({ strength: 5, quality: 2, kernelSize: 5 });
 
     this.linesLayer = new Graphics();
     this.linesLayer.eventMode = 'none';
@@ -90,7 +98,7 @@ export class Reels extends Container {
     const div = new Graphics();
     for (let i = 1; i < GRID.cols; i++) {
       const x = i * this.cell;
-      const c = i % 2 ? 0xe0483a : 0x2fb0a8;
+      const c = i % 2 ? (this.theme?.gold ?? 0xe0483a) : (this.theme?.goldLight ?? 0x2fb0a8);
       for (let y = 0; y < this.height3; y += 30) {
         div.rect(x - 1.5, y + 3, 3, 17).fill({ color: c, alpha: 0.65 });
       }
@@ -131,6 +139,7 @@ export class Reels extends Container {
   /** Rotazione libera mentre si aspetta la risposta del server. */
   startIdle() {
     this.idle = true;
+    this.filters = [this.motionBlur];
   }
 
   /**
@@ -139,6 +148,7 @@ export class Reels extends Container {
    */
   stopAt(stops, { duration = 1250, stagger = 190, teaserReel = -1, onTeaser } = {}) {
     this.idle = false;
+    this.filters = null;
     return new Promise((resolve) => {
       let pending = GRID.cols;
       const now = performance.now();
@@ -158,7 +168,7 @@ export class Reels extends Container {
           target: stop,
           start: now + r * stagger,
           duration: duration + (isTeaser ? 950 : 0),
-          easing: isTeaser ? easeOutQuint : easeOutQuart,
+          easing: isTeaser ? easeOutQuint : easeOutBack,
           fired: false,
           done: false,
         };
@@ -216,7 +226,7 @@ export class Reels extends Container {
           reel.onDone?.();
         }
       } else if (this.idle) {
-        this.#advance(r, this.offsets[r] + this.idleSpeed * dt, now);
+        this.#advance(r, this.offsets[r] + this.idleSpeeds[r] * dt, now);
       }
     }
   }
@@ -291,6 +301,16 @@ export class Reels extends Container {
         x: p.reel * this.cell + this.cell / 2,
         y: p.row * this.cellH + this.cellH / 2,
       }));
+
+      // alone luminosa sotto la linea
+      if (active) {
+        g.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, points[i].y);
+        g.stroke({ width: 16, color: this.theme.goldLight, alpha: 0.18, cap: 'round', join: 'round' });
+        g.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, points[i].y);
+        g.stroke({ width: 10, color: this.theme.gold, alpha: 0.35, cap: 'round', join: 'round' });
+      }
 
       g.moveTo(points[0].x, points[0].y);
       for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, points[i].y);

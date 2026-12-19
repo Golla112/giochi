@@ -37,7 +37,7 @@ export class SlotGame {
     this.onExit = onExit;
     this.sessionId = session.sessionId;
     this.cfg = session.game;
-    this.theme = themeOf(this.cfg.theme ?? this.cfg.id);
+    this.theme = themeOf(this.cfg.theme ?? this.cfg.id, this.cfg.id);
     this.bet = session.betCents;
     this.balance = session.balanceCents;
     bridge.balance(this.balance);
@@ -68,6 +68,7 @@ export class SlotGame {
     this.#buildButtons();
     this.#buildOverlay();
     this.#buildFooter();
+    this.buildBgCoins();
 
     this._tick = (ticker) => {
       if (this.dead) return;
@@ -77,6 +78,7 @@ export class SlotGame {
       this.particles.update(dt);
       this.#updateTease(dt);
       this.#tickHud(dt);
+      this.updateBgCoins(dt);
     };
     this.app.ticker.add(this._tick);
 
@@ -128,9 +130,9 @@ export class SlotGame {
       : { cols: 6, rows: Math.ceil((this.cfg.symbols.length + 3) / 6) };
 
     this.chrome = {
-      bg: await Assets.load(`${dir}/bg.jpg`),
-      frame: await Assets.load(`${dir}/frame.png`),
-      title: await Assets.load(`${dir}/title.png`),
+      bg: await Assets.load(`${dir}/bg.jpg?v=3`),
+      frame: await Assets.load(`${dir}/frame.png?v=3`),
+      title: await Assets.load(`${dir}/title.png?v=3`),
     };
   }
 
@@ -414,14 +416,6 @@ export class SlotGame {
     left.position.set(30, BOX.footer.y + 6);
     left.alpha = 0.55;
     this.app.stage.addChild(left);
-
-    const right = makeText('DEMO', {
-      size: 13, fill: this.theme.textDim, weight: '700', letterSpacing: 2, shadow: false,
-    });
-    right.anchor.set(1, 0.5);
-    right.position.set(STAGE.w - 30, BOX.footer.y + 6);
-    right.alpha = 0.55;
-    this.app.stage.addChild(right);
   }
 
   #buildOverlay() {
@@ -485,6 +479,10 @@ export class SlotGame {
     this.msgText.text = text;
     this.msgText.style.fill =
       tone === 'win' ? this.theme.win : tone === 'alert' ? 0xff9a8a : this.theme.goldLight;
+    if (tone === 'win') {
+      this.msgText.scale.set(1.35);
+      this.tweens.to(this.msgText.scale, { x: 1, y: 1 }, { duration: 420, easing: ease.outBack });
+    }
   }
 
   #bonusActive() {
@@ -597,7 +595,7 @@ export class SlotGame {
         this.hud.targetBalance = res.balanceCents;
         bridge.balance(res.balanceCents);
         this.#updateControls();
-        this.#toast('Demo ricaricata');
+        this.#toast('Crediti ricaricati');
       } catch (err) {
         this.#toast(err.message);
       }
@@ -606,10 +604,11 @@ export class SlotGame {
     document.getElementById('reveal-seed')?.addEventListener('click', async () => {
       try {
         const r = await api.reveal(this.sessionId);
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         document.getElementById('reveal-out').innerHTML =
-          `<div class="seed"><div><b>server seed</b><code>${r.serverSeed}</code></div>
-           <div><b>client seed</b><code>${r.clientSeed}</code></div>
-           <div><b>nonce</b> ${r.nonce} · <b>spin</b> ${r.spins}</div></div>`;
+          `<div class="seed"><div><b>server seed</b><code>${esc(r.serverSeed)}</code></div>
+           <div><b>client seed</b><code>${esc(r.clientSeed)}</code></div>
+           <div><b>nonce</b> ${esc(r.nonce)} · <b>spin</b> ${esc(r.spins)}</div></div>`;
       } catch (err) {
         document.getElementById('reveal-out').textContent = err.message;
       }
@@ -667,6 +666,7 @@ export class SlotGame {
 
     audio.startLoop();
     this.reels.startIdle();
+    this.#spinTilt(true);
 
     let result;
     try {
@@ -677,7 +677,7 @@ export class SlotGame {
       this.busy = false;
       this.#updateControls();
       if (err.status === 402) {
-        this.message('Saldo insufficiente: ricarica la demo dal PAYTABLE', 'alert');
+        this.message('Saldo insufficiente: ricarica dal PAYTABLE', 'alert');
         this.#toast('Saldo insufficiente');
       } else if (err.status === 404) {
         this.message('Sessione scaduta: torna alla lobby', 'alert');
@@ -694,6 +694,8 @@ export class SlotGame {
     // Se STOP era gia' stato premuto mentre aspettavamo il server, i rulli
     // si fermano subito invece di fare il giro completo.
     const quick = this.hurryUp;
+    this.#spinTilt(false);
+    this.slam();
     await this.reels.stopAt(result.stops, {
       duration: quick ? 360 : 1250,
       stagger: quick ? 55 : 190,
@@ -737,12 +739,25 @@ export class SlotGame {
       const first = result.wins[0].positions[0];
       const center = this.reels.cellCenter(first.reel, first.row);
       this.particles.burst(center.x, center.y, {
-        count: Math.min(26, 8 + Math.round(result.winCents / this.bet)),
+        count: Math.min(40, 12 + Math.round(result.winCents / this.bet)),
         kind: 'coin',
       });
-      this.particles.burst(center.x, center.y, { count: 10, kind: 'spark', spread: 1.3 });
+      this.particles.burst(center.x, center.y, { count: 16, kind: 'spark', spread: 1.6 });
+      // scossa dello schermo sulle vincite grosse
+      if (result.winCents >= this.bet * 20) { this.#shake(520); this.#flash(); }
 
-      audio.play(result.winCents >= this.bet * 20 ? 'bigwin' : 'win');
+      const big = result.winCents >= this.bet * 20;
+      audio.play(big ? 'bigwin' : 'win');
+      if (result.winCents >= this.bet * 100) {
+        this.#shake(700); this.#flash(); this.confetti(1800); this.#explosionRing(); this.bgPulse();
+        await this.#showOverlay('EPIC WIN', money(result.winCents), 2400);
+      } else if (result.winCents >= this.bet * 50) {
+        this.#shake(560); this.#flash();
+        await this.#showOverlay('MEGA WIN', money(result.winCents), 2000);
+      } else if (big) {
+        this.#shake(420); this.#flash();
+        await this.#showOverlay('BIG WIN', money(result.winCents), 1600);
+      }
       await this.#countUp(result.winCents);
       audio.play('coin');
     } else {
@@ -754,11 +769,15 @@ export class SlotGame {
 
     if (result.awarded) {
       audio.play('bonus');
+      this.#shake(600); this.#flash();
+      const center = { x: STAGE.w / 2, y: STAGE.h / 2 };
+      this.particles.burst(center.x, center.y, { count: 30, kind: 'spark', spread: 2 });
+      this.particles.burst(center.x, center.y, { count: 20, kind: 'coin', spread: 2 });
       this.message(`FREE SPINS ×${result.awarded.multiplier} — ${result.awarded.spins} giri`);
       await this.#showOverlay(
         `FREE SPINS ×${result.awarded.multiplier}`,
         `${result.awarded.spins} giri gratuiti · ${result.awarded.scatterCount} scatter`,
-        1700,
+        1900,
       );
     }
 
@@ -783,6 +802,179 @@ export class SlotGame {
       };
       step();
     });
+  }
+
+  /** Scossa breve dello stage sulle vincite grosse. */
+  #shake(duration = 400) {
+    const stage = this.app.stage;
+    const baseX = stage.x;
+    const baseY = stage.y;
+    const start = performance.now();
+    const tick = () => {
+      if (this.dead) { stage.position.set(baseX, baseY); return; }
+      const t = (performance.now() - start) / duration;
+      if (t >= 1) { stage.position.set(baseX, baseY); return; }
+      const amp = (1 - t) * 14;
+      stage.x = baseX + (Math.random() - 0.5) * amp * 2;
+      stage.y = baseY + (Math.random() - 0.5) * amp * 2;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Flash bianco breve sulle vincite grosse. */
+  #flash() {
+    const flash = new Graphics();
+    flash.rect(0, 0, STAGE.w, STAGE.h).fill({ color: 0xffffff, alpha: 0.35 });
+    this.app.stage.addChild(flash);
+    this.tweens.to(flash, { alpha: 0 }, { duration: 380, easing: ease.outCubic, onComplete: () => { try { flash.destroy(); } catch {} } });
+  }
+
+  /** Inclinazione prospettica durante lo spin. */
+  #spinTilt(on) {
+    const stage = this.app.stage;
+    const targetSkew = on ? 0.05 : 0;
+    const targetScale = on ? 1.015 : 1;
+    this.tweens.to(stage.skew, { x: targetSkew }, { duration: on ? 260 : 320, easing: on ? ease.outCubic : ease.outBack });
+    this.tweens.to(stage.scale, { x: targetScale, y: targetScale }, { duration: on ? 260 : 320, easing: on ? ease.outCubic : ease.outBack });
+  }
+
+  /** Anello esplosivo dal centro. */
+  #explosionRing() {
+    const ring = new Graphics();
+    ring.circle(STAGE.w / 2, STAGE.h / 2, 10).stroke({ width: 8, color: this.theme.goldLight, alpha: 0.9 });
+    this.app.stage.addChild(ring);
+    let r = 10;
+    const tick = () => {
+      if (this.dead) { try { ring.destroy(); } catch {} return; }
+      r += 18;
+      ring.clear();
+      ring.circle(STAGE.w / 2, STAGE.h / 2, r).stroke({ width: Math.max(1, 8 - r / 60), color: this.theme.goldLight, alpha: Math.max(0, 1 - r / 260) });
+      if (r < 260) requestAnimationFrame(tick);
+      else try { ring.destroy(); } catch {}
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Pioggia di confetti colorati. */
+  #confetti(duration = 1800) {
+    const colors = [0xff5a7a, 0xffd166, 0x06d6a0, 0x118ab2, 0x9b5de5, 0xf15bb5, 0xfee440];
+    const pieces = [];
+    const layer = this.app.stage;
+    for (let i = 0; i < 120; i++) {
+      const g = new Graphics();
+      const w = 6 + Math.random() * 10;
+      const h = 4 + Math.random() * 8;
+      g.rect(-w / 2, -h / 2, w, h).fill({ color: colors[i % colors.length] });
+      g.position.set(Math.random() * STAGE.w, -20 - Math.random() * 80);
+      g.rotation = Math.random() * Math.PI;
+      layer.addChild(g);
+      pieces.push({ g, vx: (Math.random() - 0.5) * 260, vy: 200 + Math.random() * 400, spin: (Math.random() - 0.5) * 12, life: duration, age: 0 });
+    }
+    const start = performance.now();
+    const tick = () => {
+      if (this.dead) { pieces.forEach(p => p.g.destroy()); return; }
+      const dt = 16;
+      let alive = false;
+      for (const p of pieces) {
+        p.age += dt;
+        if (p.age > p.life) { p.g.visible = false; continue; }
+        alive = true;
+        p.g.x += p.vx * (dt / 1000);
+        p.g.y += p.vy * (dt / 1000);
+        p.vy += 600 * (dt / 1000);
+        p.g.rotation += p.spin * (dt / 1000);
+        p.g.alpha = Math.max(0, 1 - p.age / p.life);
+      }
+      if (alive && performance.now() - start < duration + 600) requestAnimationFrame(tick);
+      else pieces.forEach(p => { try { p.g.destroy(); } catch {} });
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Monete fluttuanti sullo sfondo. */
+  buildBgCoins() {
+    this.bgCoins = [];
+    const layer = new Container();
+    this.app.stage.addChildAt(layer, 0);
+    this.bgCoinLayer = layer;
+    const tex = this.textures?.coin;
+    if (!tex) return;
+    for (let i = 0; i < 18; i++) {
+      const s = new Sprite(tex);
+      s.anchor.set(0.5);
+      const size = 18 + Math.random() * 26;
+      s.width = size; s.height = size;
+      s.x = Math.random() * STAGE.w;
+      s.y = Math.random() * STAGE.h;
+      s.alpha = 0.08 + Math.random() * 0.12;
+      s.rotation = Math.random() * Math.PI;
+      layer.addChild(s);
+      this.bgCoins.push({ s, vy: -(12 + Math.random() * 28), vx: (Math.random() - 0.5) * 8, spin: (Math.random() - 0.5) * 1.2 });
+    }
+  }
+
+  updateBgCoins(dt) {
+    if (!this.bgCoins?.length) return;
+    const s = dt / 1000;
+    for (const c of this.bgCoins) {
+      c.s.y += c.vy * s;
+      c.s.x += c.vx * s;
+      c.s.rotation += c.spin * s;
+      if (c.s.y < -40) { c.s.y = STAGE.h + 40; c.s.x = Math.random() * STAGE.w; }
+      if (c.s.x < -40) c.s.x = STAGE.w + 40;
+      if (c.s.x > STAGE.w + 40) c.s.x = -40;
+    }
+  }
+
+  /** Pioggia di confetti colorati. */
+  confetti(duration = 1800) {
+    const colors = [0xff5a7a, 0xffd166, 0x06d6a0, 0x118ab2, 0x9b5de5, 0xf15bb5, 0xfee440];
+    const pieces = [];
+    const layer = this.app.stage;
+    for (let i = 0; i < 120; i++) {
+      const g = new Graphics();
+      const w = 6 + Math.random() * 10;
+      const h = 4 + Math.random() * 8;
+      g.rect(-w / 2, -h / 2, w, h).fill({ color: colors[i % colors.length] });
+      g.position.set(Math.random() * STAGE.w, -20 - Math.random() * 80);
+      g.rotation = Math.random() * Math.PI;
+      layer.addChild(g);
+      pieces.push({ g, vx: (Math.random() - 0.5) * 260, vy: 200 + Math.random() * 400, spin: (Math.random() - 0.5) * 12, life: duration, age: 0 });
+    }
+    const start = performance.now();
+    const tick = () => {
+      if (this.dead) { pieces.forEach(p => p.g.destroy()); return; }
+      const dt = 16;
+      let alive = false;
+      for (const p of pieces) {
+        p.age += dt;
+        if (p.age > p.life) { p.g.visible = false; continue; }
+        alive = true;
+        p.g.x += p.vx * (dt / 1000);
+        p.g.y += p.vy * (dt / 1000);
+        p.vy += 600 * (dt / 1000);
+        p.g.rotation += p.spin * (dt / 1000);
+        p.g.alpha = Math.max(0, 1 - p.age / p.life);
+      }
+      if (alive && performance.now() - start < duration + 600) requestAnimationFrame(tick);
+      else pieces.forEach(p => { try { p.g.destroy(); } catch {} });
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Colpo secco dei rulli all'arrivo. */
+  slam() {
+    const r = this.reels;
+    r.scale.set(1.06);
+    this.tweens.to(r.scale, { x: 1, y: 1 }, { duration: 260, easing: ease.outElastic });
+  }
+
+  /** Bagliore dello sfondo sulle vincite epiche. */
+  bgPulse() {
+    if (!this.bgCoinLayer) return;
+    this.bgCoinLayer.alpha = 1.6;
+    this.tweens.to(this.bgCoinLayer, { alpha: 1 }, { duration: 900, easing: ease.outCubic });
   }
 
   #startTease(reel) {

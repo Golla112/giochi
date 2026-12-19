@@ -423,6 +423,114 @@ export class PostgresStore {
     }
   }
 
+  // ── giochi da tavolo (blackjack, baccarat, roulette, sette e mezzo) ────
+  async casinoDebit(sessionId, cents) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `SELECT s.id, s.player_id, p.balance_cents
+           FROM game_sessions s JOIN players p ON p.id = s.player_id
+          WHERE s.id = $1 FOR UPDATE OF s, p`,
+        [sessionId],
+      );
+      if (rows.rowCount === 0) throw httpError(404, 'Sessione non trovata');
+      const balance = Number(rows[0].balance_cents);
+      if (cents > balance) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
+      await client.query(
+        `UPDATE players
+            SET balance_cents = balance_cents - $2,
+                total_bet_cents = total_bet_cents + $2
+          WHERE id = $1`,
+        [rows[0].player_id, cents],
+      );
+      await client.query(
+        `UPDATE game_sessions
+            SET total_bet_cents = total_bet_cents + $2, last_seen_at = now()
+          WHERE id = $1`,
+        [sessionId, cents],
+      );
+      await client.query('COMMIT');
+      return balance - cents;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async casinoCredit(sessionId, cents) {
+    if (cents <= 0) {
+      const { rows } = await this.pool.query(
+        `SELECT p.balance_cents FROM game_sessions s
+           JOIN players p ON p.id = s.player_id WHERE s.id = $1`,
+        [sessionId],
+      );
+      if (rows.rowCount === 0) throw httpError(404, 'Sessione non trovata');
+      return Number(rows[0].balance_cents);
+    }
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `SELECT s.id, s.player_id, p.balance_cents
+           FROM game_sessions s JOIN players p ON p.id = s.player_id
+          WHERE s.id = $1 FOR UPDATE OF s, p`,
+        [sessionId],
+      );
+      if (rows.rowCount === 0) throw httpError(404, 'Sessione non trovata');
+      await client.query(
+        `UPDATE players
+            SET balance_cents = balance_cents + $2,
+                total_win_cents = total_win_cents + $2
+          WHERE id = $1`,
+        [rows[0].player_id, cents],
+      );
+      await client.query(
+        `UPDATE game_sessions
+            SET total_win_cents = total_win_cents + $2, last_seen_at = now()
+          WHERE id = $1`,
+        [sessionId, cents],
+      );
+      await client.query('COMMIT');
+      return Number(rows[0].balance_cents) + cents;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async casinoFirstPlay(sessionId, game) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `SELECT s.player_id, p.casino_played
+           FROM game_sessions s JOIN players p ON p.id = s.player_id
+          WHERE s.id = $1 FOR UPDATE OF p`,
+        [sessionId],
+      );
+      if (rows.rowCount === 0) throw httpError(404, 'Sessione non trovata');
+      const playerId = rows[0].player_id;
+      const played = String(rows[0].casino_played ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+      const first = !played.includes(game);
+      if (first) {
+        played.push(game);
+        await client.query('UPDATE players SET casino_played = $2 WHERE id = $1', [playerId, played.join(',')]);
+      }
+      await client.query('COMMIT');
+      return first;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   async topUp(playerId, balanceCents) {
     const { rows } = await this.pool.query(
       'UPDATE players SET balance_cents = $2 WHERE id = $1 RETURNING balance_cents',

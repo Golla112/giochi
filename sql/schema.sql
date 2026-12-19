@@ -9,11 +9,13 @@ CREATE TABLE IF NOT EXISTS players (
   currency      TEXT        NOT NULL DEFAULT 'EUR',
   total_bet_cents BIGINT    NOT NULL DEFAULT 0,
   total_win_cents BIGINT    NOT NULL DEFAULT 0,
+  casino_played TEXT      NOT NULL DEFAULT '',
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 ALTER TABLE players ADD COLUMN IF NOT EXISTS total_bet_cents BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS total_win_cents BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS casino_played TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS game_sessions (
   id               UUID PRIMARY KEY,

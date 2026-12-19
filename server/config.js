@@ -15,23 +15,20 @@ export const config = {
   operatorTimestampToleranceSec: 300,
 
   /** In produzione va messo a false: le sessioni si creano solo firmate. */
-  allowDemo: (process.env.ALLOW_DEMO ?? 'true') === 'true',
+  allowDemo: (process.env.ALLOW_DEMO ?? 'false') === 'true',
 
   demoBalanceCents: num(process.env.DEMO_BALANCE_CENTS, 10000),
   maxSpinCents: num(process.env.MAX_SPIN_CENTS, 100000),
 
   rtpTarget: 0.958,
 
-  /** Rapporto massimo di recupero per le slot: il giocatore non puo' vincere
-   *  piu' di questo rapporto delle perdite accumulate (per giocatore, su tutti
-   *  i giochi). NESSUN default: va impostato obbligatoriamente via
-   *  SLOT_MAX_WIN_RATIO (es. 0.9 = 90%). Se manca o non valido, il server
-   *  non parte. */
+  /** Rapporto massimo di recupero: il giocatore non puo' vincere piu' di
+   *  questo rapporto delle perdite accumulate (per giocatore, su tutti i
+   *  giochi). Default 0.95 (95%) per il sito scolastico; sovrascrivibile via
+   *  SLOT_MAX_WIN_RATIO. */
   slotMaxWinRatio: (() => {
     const raw = process.env.SLOT_MAX_WIN_RATIO;
-    if (raw === undefined || raw === '') {
-      throw new Error('SLOT_MAX_WIN_RATIO obbligatorio: imposta il rapporto (es. 0.9) nelle variabili d\'ambiente');
-    }
+    if (raw === undefined || raw === '') return 0.95;
     const v = Number(raw);
     if (!Number.isFinite(v) || v < 0 || v > 1) {
       throw new Error(`SLOT_MAX_WIN_RATIO non valido: "${raw}" (atteso numero tra 0 e 1)`);

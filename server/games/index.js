@@ -14,6 +14,7 @@ import fs from 'node:fs';
 
 import { createMath } from './math.js';
 import { LINES_5, LINES_10, LINES_12, LINES_15, LINES_20, LINES_25, LINES_30, LINES_40 } from './linesets.js';
+import { CASINO_GAMES, isCasino } from '../casino/index.js';
 
 const BET_OPTIONS = [20, 40, 100, 200, 500, 1000];
 
@@ -22,7 +23,7 @@ export const TARGET_RTP = 0.6;
 
 const NILO = {
   id: 'nilo',
-  name: "Nilo d'Oro",
+  name: 'Golden Nile',
   tagline: 'Egitto, 20 linee, free spins ×5',
   theme: 'nilo',
   symbolOrder: [
@@ -73,7 +74,7 @@ const NILO = {
 
 const FRUTTI = {
   id: 'frutti',
-  name: 'Frutti Caldi',
+  name: 'Hot Fruits',
   tagline: '5 linee, frutta classica, stella jolly',
   theme: 'frutti',
   symbolOrder: [
@@ -111,7 +112,7 @@ const FRUTTI = {
 
 const CLEO = {
   id: 'cleo',
-  name: "L'Aspide di Cleopatra",
+  name: "Cleopatra's Asp",
   tagline: '25 linee, tempio dorato, free spins ×5',
   theme: 'cleo',
   symbolOrder: [
@@ -157,7 +158,7 @@ const CLEO = {
 
 const DRAGO = {
   id: 'drago',
-  name: 'Drago Rosso',
+  name: 'Red Dragon',
   tagline: '30 linee, oro e lacca, free spins ×5',
   theme: 'drago',
   symbolOrder: [
@@ -257,8 +258,8 @@ const VALHALLA = {
 
 const ABISSO = {
   id: 'abisso',
-  name: 'Abisso',
-  tagline: '10 linee, coralli e vortici, niente bonus',
+  name: 'Abyss',
+  tagline: '10 linee, coralli e vortici, Classic',
   theme: 'abisso',
   symbolOrder: [
     'ten', 'jack', 'queen', 'king', 'ace',
@@ -303,7 +304,7 @@ const ABISSO = {
 
 const ORBITA = {
   id: 'orbita',
-  name: 'Orbita',
+  name: 'Orbit',
   tagline: '40 linee, neon e stelle, free spins ×5',
   theme: 'orbita',
   symbolOrder: [
@@ -354,7 +355,7 @@ const ORBITA = {
 
 const ZUCCHERO = {
   id: 'zucchero',
-  name: 'Zucchero',
+  name: 'Sugar Rush',
   tagline: '12 linee, caramelle e zucchero filato, free spins ×5',
   theme: 'zucchero',
   symbolOrder: [
@@ -424,7 +425,7 @@ function load(def) {
   return REGISTRY.get(def.id);
 }
 
-export const GAME_DEFS = [NILO, FRUTTI, CLEO, DRAGO, VALHALLA, ABISSO, ORBITA, ZUCCHERO, ...loadPack()];
+export const GAME_DEFS = [...loadPack()];
 
 
 /**
@@ -449,33 +450,32 @@ export function getGame(id) {
 }
 
 export function hasGame(id) {
-  return GAME_DEFS.some((g) => g.id === id) || isVirtual(id);
+  return GAME_DEFS.some((g) => g.id === id) || isVirtual(id) || isCasino(id);
 }
 
 /** Elenco per la lobby: solo quello che serve a disegnare una card. */
 export function catalog() {
-  const crashes = [...VIRTUAL_GAMES].map((g) => ({
+  const slots = GAME_DEFS.map((g) => ({
+    id: g.id,
+    kind: 'slot',
+    name: g.name,
+    tagline: g.tagline,
+    theme: g.theme,
+    badge: g.badge ?? null,
+    lines: g.LINE_COUNT ?? 0,
+    symbols: [],
+  }));
+  const tables = CASINO_GAMES.map((g) => ({
     id: g.id,
     kind: g.kind,
     name: g.name,
     tagline: g.tagline,
     theme: g.theme,
+    badge: g.badge ?? null,
     lines: 0,
     symbols: [],
   }));
-  return [...GAME_DEFS.map((def) => {
-    const g = load(def);
-    return {
-      id: g.id,
-      name: g.name,
-      badge: def.badge ?? null,
-      tagline: g.tagline,
-      theme: g.theme,
-      kind: 'slot',
-      lines: g.LINE_COUNT,
-      symbols: g.SYMBOL_INFO.slice(0, 6).map((s) => s.key),
-    };
-  }), ...crashes];
+  return [...slots, ...tables];
 }
 
 /**

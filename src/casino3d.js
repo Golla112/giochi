@@ -1,0 +1,1981 @@
+/**
+ * Tavolo 3D (three.js) per i giochi da casinò: Blackjack, Baccarat, Roulette
+ * e Sette e Mezzo con carte siciliane.
+ *
+ * Scena realistica generata in codice (nessun asset di terzi):
+ * - sala con carta da parati damascata, boiserie in legno, tende in velluto,
+ *   applique calde e moquette
+ * - tavolo imbottito in pelle con panno, bordo in legno laccato e filetto d'ottone
+ * - croupier completo: camicia, gilet, farfallino, targhetta, testa con occhi,
+ *   sopracciglia, naso, orecchie, bocca, capelli, braccia con gomito e dita;
+ *   respira, guarda il tavolo, sbatte le palpebre e allunga il braccio per pescare
+ * - carte francesi e siciliane con facce disegnate, dorso decorato e riflesso
+ * - fiches con faccia e bordo stampati (valore, macchie bianche) e caduta sul panno
+ * - roulette europea in legno lucido con pista, deflettori, torretta a razze,
+ *   caselle numerate e pallina con rimbalzo
+ *
+ * Resta un layer WebGL sotto il canvas di Pixi, come per il virtual football:
+ * l'interfaccia (saldo, puntate, tasti) è disegnata sopra in Pixi.
+ */
+
+import * as THREE from 'three';
+
+import {
+  FELT, WHEEL_ORDER, RL,
+  standardFaceCanvas, sicilianFaceCanvas, cardBackCanvas, feltCanvas, wheelCanvas,
+  wallpaperCanvas, curtainCanvas, carpetCanvas, wainscotCanvas, chipCanvases, plaqueCanvas,
+  roundRectShape,
+} from './casino-art.js';
+import { sicilianCardImage, sicilianBackImage } from './sicilian-cards.js';
+import { frenchCardImage, frenchBackImage } from './french-cards.js';
+
+/** Ingrandimento delle carte sul tavolo: facce più grandi e leggibili. */
+const CARD_SCALE = 1.38;
+
+export { FELT, WHEEL_ORDER };
+
+export const TABLE = { w: 7.4, d: 5.0 };
+export const WHEEL_BALL_REST = 0.9 * (386 / 512); // raggio della pallina a riposo
+
+/** Da coordinate del panno (canvas 1024×692) a coordinate mondo del tavolo. */
+export const feltWorld = (px, py) => ({
+  x: (px / FELT.w - 0.5) * TABLE.w,
+  y: 0.04,
+  z: (py / FELT.h - 0.5) * TABLE.d,
+});
+
+/* ── posizione delle fiches sul tavolo ───────────────────────────────────── */
+
+const colOf = (n) => Math.floor((n - 1) / 3); // 0..11 (colonne = terzine)
+const rowTopOf = (n) => 2 - ((n - 1) % 3); // 0 = riga in alto (3,6,…36), 2 = riga in basso (1,4,…34)
+
+const cellCenter = (n) => {
+  if (n === 0) return { x: RL.zero.x + RL.zero.w / 2, y: RL.zero.y + RL.zero.h / 2 };
+  return {
+    x: RL.grid.x + colOf(n) * RL.grid.cw + RL.grid.cw / 2,
+    y: RL.grid.y + rowTopOf(n) * RL.grid.ch + RL.grid.ch / 2,
+  };
+};
+
+/**
+ * Punto del panno per cavallo, terzina, carré e sestina: sempre sulla linea
+ * tra i numeri (o sul bordo esterno per terzina e sestina), come sul tavolo vero.
+ */
+function comboSpot(type, nums) {
+  const gx = RL.grid.x;
+  const gy = RL.grid.y;
+  const { cw, ch } = RL.grid;
+  const colCenterX = (n) => gx + colOf(n) * cw + cw / 2;
+  const rowCenterY = (n) => gy + rowTopOf(n) * ch + ch / 2;
+  const zeroRight = RL.zero.x + RL.zero.w;
+  const zeroLeft = RL.zero.x;
+
+  if (type === 'split' && nums.length === 2) {
+    const [a, b] = nums;
+    if (a === 0) return { x: zeroRight, y: rowCenterY(b) };
+    if (colOf(a) === colOf(b)) {
+      // cavallo verticale: linea orizzontale tra due righe della stessa colonna
+      return { x: colCenterX(a), y: gy + Math.max(rowTopOf(a), rowTopOf(b)) * ch };
+    }
+    // cavallo orizzontale: linea verticale tra due colonne della stessa riga
+    return { x: gx + Math.max(colOf(a), colOf(b)) * cw, y: rowCenterY(a) };
+  }
+
+  if (type === 'street' && nums.length === 3) {
+    if (nums[0] === 0) {
+      // terzina dello zero: bordo esterno dello zero, sulla linea tra le due righe
+      const rest = nums.filter((n) => n !== 0);
+      return { x: zeroLeft, y: gy + Math.max(...rest.map(rowTopOf)) * ch };
+    }
+    // terzina: linea esterna in basso, al centro della colonna (sotto il numero di mezzo)
+    return { x: colCenterX(nums[0]), y: gy + 3 * ch };
+  }
+
+  if (type === 'corner' && nums.length === 4) {
+    const cols = nums.map(colOf);
+    const rows = nums.map(rowTopOf);
+    return { x: gx + Math.max(...cols) * cw, y: gy + Math.max(...rows) * ch };
+  }
+
+  if (type === 'line' && nums.length === 6) {
+    const cols = nums.map(colOf);
+    return { x: gx + Math.max(...cols) * cw, y: gy + 3 * ch };
+  }
+
+  return null;
+}
+
+export function rouletteSpot(bet) {
+  const t = bet.type;
+  const key = String(bet.key ?? '');
+  let p;
+  if (t === 'straight') {
+    p = cellCenter(Number(key));
+  } else if (['split', 'street', 'corner', 'line'].includes(t)) {
+    const nums = key.split('-').map(Number).filter((n) => Number.isFinite(n));
+    p = comboSpot(t, nums);
+    if (!p) {
+      const pts = (nums.length ? nums : [0]).map(cellCenter);
+      p = {
+        x: pts.reduce((s, q) => s + q.x, 0) / pts.length,
+        y: pts.reduce((s, q) => s + q.y, 0) / pts.length,
+      };
+    }
+  } else if (t === 'column') {
+    const c = Math.min(3, Math.max(1, Number(key))) - 1;
+    p = { x: RL.columns.x + RL.columns.w / 2, y: RL.columns.y + c * RL.columns.ch + RL.columns.ch / 2 };
+  } else if (t === 'dozen') {
+    const d = Math.min(3, Math.max(1, Number(key))) - 1;
+    p = { x: RL.dozens.x + d * (RL.dozens.w / 3) + RL.dozens.w / 6, y: RL.dozens.y + RL.dozens.h / 2 };
+  } else {
+    const idx = { low: 0, even: 1, red: 2, black: 3, odd: 4, high: 5 }[t] ?? 2;
+    p = { x: RL.outside.x + idx * (RL.outside.w / 6) + RL.outside.w / 12, y: RL.outside.y + RL.outside.h / 2 };
+  }
+  return feltWorld(p.x, p.y);
+}
+
+export function baccaratSpot(on) {
+  const x = { player: 238, banker: 786, tie: 512 }[on] ?? 512;
+  return feltWorld(x, 555);
+}
+
+/* ── helper ──────────────────────────────────────────────────────────────── */
+
+const tex = (canvas) => {
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+};
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const easeOutCubic = (t) => 1 - (1 - t) ** 3;
+const easeOutQuart = (t) => 1 - (1 - t) ** 4;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+const CHIP_LABELS = {
+  0x8b5a2b: '0,50',
+  0x2f6fd0: '1',
+  0xc0392b: '2',
+  0x1f8a4d: '5',
+  0x2a2624: '10',
+  0x7a2fa0: '20',
+  0xd4a017: '50',
+};
+
+/* ── scena ───────────────────────────────────────────────────────────────── */
+
+export class Casino3D {
+  constructor({ width = 720, height = 756, view, game }) {
+    this.game = game;
+    this.view = view;
+    this.time = 0;
+    this.cardMap = new Map();
+    this.chipMap = new Map();
+    this.faceTex = new Map();
+    this.chipTex = new Map();
+    this.anims = [];
+    this.dealPulse = 0;
+
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'casino3d';
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setSize(width, height, false);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x07050b);
+    this.scene.fog = new THREE.Fog(0x08060d, 17, 34);
+
+    this.camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 80);
+    this.camera.position.set(0, 6.3, 8.9);
+    this.camera.lookAt(0, 0.42, -0.72);
+    // vista normale e vista ravvicinata sulla ruota (durante il giro)
+    this.camBase = { pos: new THREE.Vector3(0, 6.3, 8.9), look: new THREE.Vector3(0, 0.42, -0.72) };
+    this.camZoom = { pos: new THREE.Vector3(0, 3.0, 0.85), look: new THREE.Vector3(0, 0.18, -1.42) };
+    this.camT = 0;
+
+    this.shoe = new THREE.Vector3(2.95, 0.24, -1.58);
+
+    this.#buildEnvMap();
+    this.#buildMaterials();
+    this.#buildLights();
+    this.#buildRoom();
+    this.#buildTable();
+    this.#buildDealer();
+    this.#buildShoe();
+    if (game === 'roulette') {
+      this.#buildWheel();
+      // anello luminoso sul numero vincente del panno
+      const spot = new THREE.Mesh(
+        new THREE.TorusGeometry(0.13, 0.024, 12, 44),
+        new THREE.MeshStandardMaterial({ color: 0xffd36a, emissive: 0xffb020, emissiveIntensity: 0.9, roughness: 0.3 }),
+      );
+      spot.rotation.x = -Math.PI / 2;
+      spot.visible = false;
+      this.scene.add(spot);
+      this.winSpot = spot;
+    }
+  }
+
+  /** Evidenzia sul panno il numero uscito (null per nasconderlo). */
+  showWinningSpot(pocket) {
+    if (!this.winSpot) return;
+    if (pocket === null || pocket === undefined) {
+      this.winSpot.visible = false;
+      return;
+    }
+    const c = cellCenter(Number(pocket));
+    const p = feltWorld(c.x, c.y);
+    this.winSpot.position.set(p.x, 0.075, p.z);
+    this.winSpot.visible = true;
+  }
+
+  place(canvasRect) {
+    if (!canvasRect) return;
+    const k = canvasRect.width / 720;
+    const v = this.view;
+    Object.assign(this.canvas.style, {
+      left: `${canvasRect.left + v.x * k}px`,
+      top: `${canvasRect.top + v.y * k}px`,
+      width: `${v.w * k}px`,
+      height: `${v.h * k}px`,
+    });
+    this.renderer.setSize(v.w * k, v.h * k, false);
+    this.camera.aspect = v.w / v.h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /* ── materiali condivisi ─────────────────────────────────────────────── */
+
+  #buildMaterials() {
+    this.mat = {
+      brass: new THREE.MeshStandardMaterial({ color: 0xd4a02c, roughness: 0.24, metalness: 0.95, envMapIntensity: 1.25 }),
+      leather: new THREE.MeshPhysicalMaterial({ color: 0x2e140e, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.55, envMapIntensity: 0.5 }),
+      wood: new THREE.MeshPhysicalMaterial({ color: 0x24110b, roughness: 0.32, clearcoat: 0.65, clearcoatRoughness: 0.28, envMapIntensity: 0.8 }),
+      darkWood: new THREE.MeshPhysicalMaterial({ color: 0x190c08, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.4, envMapIntensity: 0.5 }),
+      silver: new THREE.MeshStandardMaterial({ color: 0xcfd6e0, roughness: 0.16, metalness: 0.95, envMapIntensity: 1.3 }),
+    };
+  }
+
+  /* ── mappa ambientale: piccola stanza calda resa con PMREM ───────────── */
+
+  #buildEnvMap() {
+    try {
+      const env = new THREE.Scene();
+      const shell = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 14, 24),
+        new THREE.MeshBasicMaterial({ color: 0x1c0d12, side: THREE.BackSide }),
+      );
+      env.add(shell);
+
+      const lamp = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ color: 0xfff1d6 }));
+      lamp.position.set(0, 6.9, 1);
+      lamp.rotation.x = Math.PI / 2;
+      env.add(lamp);
+
+      const panel = (color, x, y, z, rx, ry) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 9), new THREE.MeshBasicMaterial({ color }));
+        m.position.set(x, y, z);
+        m.rotation.set(rx, ry, 0);
+        env.add(m);
+      };
+      panel(0x7a2a2c, -11.8, 0.5, -1, 0, Math.PI / 2);
+      panel(0x7a2a2c, 11.8, 0.5, -1, 0, -Math.PI / 2);
+      panel(0x4a1c2c, 0, 0.5, -11.8, 0, 0);
+      panel(0x164a30, 0, -6.8, 0, -Math.PI / 2, 0);
+      panel(0xffd9a0, 0, -1, 11.8, 0, Math.PI);
+
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const rt = pmrem.fromScene(env, 0.05);
+      this.scene.environment = rt.texture;
+      this.scene.environmentIntensity = 0.55;
+      pmrem.dispose();
+      env.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+    } catch (err) {
+      console.warn('[casino] mappa ambientale non disponibile', err);
+    }
+  }
+
+  /* ── luci ────────────────────────────────────────────────────────────── */
+
+  #buildLights() {
+    this.scene.add(new THREE.HemisphereLight(0xffe8d2, 0x1a0e10, 0.42));
+
+    // luce principale calda dall'alto: proietta le ombre morbide
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.5);
+    key.position.set(2.6, 8.6, 6.4);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.near = 1;
+    key.shadow.camera.far = 26;
+    key.shadow.camera.left = -6.5;
+    key.shadow.camera.right = 6.5;
+    key.shadow.camera.top = 6.5;
+    key.shadow.camera.bottom = -6.5;
+    key.shadow.bias = -0.0005;
+    key.shadow.normalBias = 0.02;
+    key.shadow.radius = 3;
+    this.scene.add(key);
+
+    // lampadario sopra il tavolo (alone caldo)
+    const lamp = new THREE.PointLight(0xffd9a4, 26, 15, 2);
+    lamp.position.set(0, 4.5, 0.4);
+    this.scene.add(lamp);
+
+    // cono di luce che isola il panno
+    const pool = new THREE.SpotLight(0xfff4e0, 55, 16, 0.52, 0.9, 1.5);
+    pool.position.set(0, 8.4, 0.9);
+    pool.target.position.set(0, 0, -0.35);
+    this.scene.add(pool, pool.target);
+
+    // controluce freddo per staccare il croupier dal fondo
+    const rim = new THREE.DirectionalLight(0x9fb6ff, 0.5);
+    rim.position.set(-4, 5, -8);
+    this.scene.add(rim);
+
+    // luce dedicata al croupier: mette in risalto volto e gilet
+    const face = new THREE.SpotLight(0xfff0dc, 8, 9, 0.5, 0.9, 1.6);
+    face.position.set(0.8, 3.3, -1.0);
+    face.target.position.set(0, 1.42, -2.86);
+    this.scene.add(face, face.target);
+
+    // luce calda di rimbalzo dal tavolo verso il viso
+    const bounce = new THREE.PointLight(0xffc08a, 0.5, 4.5, 2);
+    bounce.position.set(0, 0.5, -2.1);
+    this.scene.add(bounce);
+
+    // controluce caldo laterale per capelli e spalle
+    const hairRim = new THREE.SpotLight(0xffd2a0, 5, 8, 0.55, 0.9, 1.5);
+    hairRim.position.set(-2.1, 3.2, -4.2);
+    hairRim.target.position.set(0, 1.6, -2.9);
+    this.scene.add(hairRim, hairRim.target);
+
+    // luce dedicata alle carte: le rende chiare e leggibili anche sul fondo
+    if (this.game !== 'roulette') {
+      const cards = new THREE.SpotLight(0xfff6e6, 20, 10, 0.6, 0.85, 1.4);
+      cards.position.set(0, 4.0, 2.6);
+      cards.target.position.set(0, 0, -0.1);
+      this.scene.add(cards, cards.target);
+    }
+  }
+
+  /* ── sala ────────────────────────────────────────────────────────────── */
+
+  #buildRoom() {
+    const floorMap = tex(carpetCanvas());
+    floorMap.wrapS = THREE.RepeatWrapping;
+    floorMap.wrapT = THREE.RepeatWrapping;
+    floorMap.repeat.set(5, 4);
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(42, 32),
+      new THREE.MeshStandardMaterial({ map: floorMap, roughness: 0.95 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, -1.5, -3);
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    // parete con carta da parati damascata
+    const wallMap = tex(wallpaperCanvas());
+    wallMap.wrapS = THREE.RepeatWrapping;
+    wallMap.repeat.set(3, 1);
+    const wall = new THREE.Mesh(
+      new THREE.PlaneGeometry(32, 9.5),
+      new THREE.MeshStandardMaterial({ map: wallMap, roughness: 0.92 }),
+    );
+    wall.position.set(0, 2.9, -6.6);
+    this.scene.add(wall);
+
+    // boiserie: pannelli in legno lungo tutto il muro
+    const wainMap = tex(wainscotCanvas());
+    const wainMat = new THREE.MeshStandardMaterial({ map: wainMap, roughness: 0.5, envMapIntensity: 0.55 });
+    for (let i = 0; i < 9; i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.48, 0.14), wainMat);
+      p.position.set(-12.8 + i * 3.2, -0.84, -6.42);
+      p.receiveShadow = true;
+      this.scene.add(p);
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(32, 0.09, 0.26), this.mat.brass);
+    rail.position.set(0, -0.08, -6.34);
+    this.scene.add(rail);
+    const baseboard = new THREE.Mesh(
+      new THREE.BoxGeometry(32, 0.2, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x150a07, roughness: 0.5 }),
+    );
+    baseboard.position.set(0, -1.42, -6.34);
+    this.scene.add(baseboard);
+
+    // tende in velluto con pieghe geometriche
+    const curtainMat = new THREE.MeshStandardMaterial({
+      map: tex(curtainCanvas()), roughness: 0.95, side: THREE.DoubleSide,
+    });
+    const mkCurtain = (x, w, h) => {
+      const geo = new THREE.PlaneGeometry(w, h, 56, 1);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i);
+        pos.setZ(i, Math.sin(px * 8.5) * 0.12 + Math.sin(px * 16 + 1.2) * 0.045);
+      }
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, curtainMat);
+      m.position.set(x, 1.95, -6.1);
+      this.scene.add(m);
+    };
+    mkCurtain(-7.6, 4.2, 7.8);
+    mkCurtain(7.6, 4.2, 7.8);
+
+    // mantovana in velluto e cordone oro
+    const valance = new THREE.Mesh(
+      new THREE.BoxGeometry(21, 0.55, 0.7),
+      new THREE.MeshStandardMaterial({ color: 0x4c111a, roughness: 0.88 }),
+    );
+    valance.position.set(0, 5.65, -6.05);
+    this.scene.add(valance);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 21, 10), this.mat.brass);
+    cord.rotation.z = Math.PI / 2;
+    cord.position.set(0, 5.36, -5.72);
+    this.scene.add(cord);
+
+    // applique a parete con paralume acceso
+    for (const sx of [-4.7, 4.7]) {
+      const g = new THREE.Group();
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 0.05), this.mat.brass);
+      g.add(plate);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.32, 10), this.mat.brass);
+      arm.rotation.x = Math.PI / 2 - 0.5;
+      arm.position.set(0, 0.07, 0.14);
+      g.add(arm);
+      const shade = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.19, 0.28, 20, 1, true),
+        new THREE.MeshStandardMaterial({
+          color: 0xffe8c0, emissive: 0xffc36a, emissiveIntensity: 2.6, roughness: 0.7, side: THREE.DoubleSide,
+        }),
+      );
+      shade.position.set(0, 0.22, 0.3);
+      g.add(shade);
+      g.position.set(sx, 1.52, -6.42);
+      this.scene.add(g);
+      const l = new THREE.PointLight(0xffb86a, 9, 10, 2);
+      l.position.set(sx, 1.85, -5.85);
+      this.scene.add(l);
+    }
+  }
+
+  /* ── tavolo ──────────────────────────────────────────────────────────── */
+
+  #buildTable() {
+    // piedistallo scuro fino a terra
+    const pedestal = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.95, 4.2), this.mat.darkWood);
+    pedestal.position.set(0, -1.03, 0);
+    pedestal.receiveShadow = true;
+    this.scene.add(pedestal);
+
+    // fascia in legno laccato sotto il bordo
+    const apronShape = new THREE.Shape();
+    roundRectShape(apronShape, -4.1, -2.9, 8.2, 5.8, 0.66);
+    const apronGeo = new THREE.ExtrudeGeometry(apronShape, {
+      depth: 0.46, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 3,
+    });
+    apronGeo.rotateX(-Math.PI / 2);
+    const apron = new THREE.Mesh(apronGeo, this.mat.wood);
+    apron.position.y = -0.56;
+    apron.castShadow = true;
+    apron.receiveShadow = true;
+    this.scene.add(apron);
+
+    // filetto d'ottone tra legno e pelle
+    const trimShape = new THREE.Shape();
+    roundRectShape(trimShape, -4.13, -2.93, 8.26, 5.86, 0.68);
+    const trimHole = new THREE.Path();
+    roundRectShape(trimHole, -4.04, -2.84, 8.08, 5.68, 0.62);
+    trimShape.holes.push(trimHole);
+    const trimGeo = new THREE.ExtrudeGeometry(trimShape, { depth: 0.035, bevelEnabled: false });
+    trimGeo.rotateX(-Math.PI / 2);
+    const trim = new THREE.Mesh(trimGeo, this.mat.brass);
+    trim.position.y = -0.075;
+    this.scene.add(trim);
+
+    // bordo imbottito in pelle
+    const railShape = new THREE.Shape();
+    roundRectShape(railShape, -4.0, -2.8, 8.0, 5.6, 0.6);
+    const railHole = new THREE.Path();
+    roundRectShape(railHole, -3.72, -2.52, 7.44, 5.04, 0.4);
+    railShape.holes.push(railHole);
+    const railGeo = new THREE.ExtrudeGeometry(railShape, {
+      depth: 0.17, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 4,
+    });
+    railGeo.rotateX(-Math.PI / 2);
+    const rail = new THREE.Mesh(railGeo, this.mat.leather);
+    rail.position.y = -0.055;
+    rail.castShadow = true;
+    rail.receiveShadow = true;
+    this.scene.add(rail);
+
+    // panno con disegno del gioco (2048×1384)
+    const feltMap = tex(feltCanvas(this.game));
+    const felt = new THREE.Mesh(
+      new THREE.PlaneGeometry(TABLE.w, TABLE.d),
+      new THREE.MeshStandardMaterial({ map: feltMap, roughness: 0.96, metalness: 0, envMapIntensity: 0.25 }),
+    );
+    felt.rotation.x = -Math.PI / 2;
+    felt.position.y = 0.014;
+    felt.receiveShadow = true;
+    this.scene.add(felt);
+    this.felt = felt;
+
+    // inserti in ottone per le fiches sul bordo del tavolo
+    for (const sx of [-3.3, 3.3]) {
+      const cup = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 8, 24), this.mat.brass);
+      cup.rotation.x = Math.PI / 2;
+      cup.position.set(sx, 0.115, 2.26);
+      this.scene.add(cup);
+      const hole = new THREE.Mesh(
+        new THREE.CircleGeometry(0.09, 20),
+        new THREE.MeshStandardMaterial({ color: 0x0a0605, roughness: 0.9 }),
+      );
+      hole.rotation.x = -Math.PI / 2;
+      hole.position.set(sx, 0.112, 2.26);
+      this.scene.add(hole);
+    }
+  }
+
+  /* ── shoe (distributore di carte) ────────────────────────────────────── */
+
+  #buildShoe() {
+    if (this.game === 'roulette') return;
+    const sic = this.game === 'setteemezzo';
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.2, 0.98), this.mat.darkWood);
+    body.castShadow = true;
+    g.add(body);
+    const wedge = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.5), this.mat.darkWood);
+    wedge.position.set(0, 0.12, -0.2);
+    wedge.rotation.x = 0.22;
+    wedge.castShadow = true;
+    g.add(wedge);
+    const stack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.54, 0.11, 0.82),
+      new THREE.MeshPhysicalMaterial({ map: this.#backTexture(sic), roughness: 0.55, clearcoat: 0.3 }),
+    );
+    stack.position.set(0, 0.145, 0.02);
+    stack.castShadow = true;
+    g.add(stack);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.04), this.mat.brass);
+    lip.position.set(0, 0.2, 0.5);
+    g.add(lip);
+    g.position.set(this.shoe.x, 0.09, this.shoe.z);
+    g.rotation.y = -0.35;
+    this.scene.add(g);
+  }
+
+  /* ── croupier ────────────────────────────────────────────────────────── */
+
+  #buildDealer() {
+    const g = new THREE.Group();
+
+    const skinTex = tex(skinCanvas());
+    skinTex.wrapS = skinTex.wrapT = THREE.RepeatWrapping;
+    skinTex.repeat.set(2, 2);
+    const vestTex = tex(weaveCanvas({ step: 4, diagonal: true, dark: 'rgba(18,4,8,0.2)', light: 'rgba(255,200,208,0.06)' }));
+    vestTex.wrapS = vestTex.wrapT = THREE.RepeatWrapping;
+    vestTex.repeat.set(4, 3);
+    const shirtTex = tex(weaveCanvas({ step: 3, diagonal: false, dark: 'rgba(110,100,88,0.10)', light: 'rgba(255,255,255,0.10)' }));
+    shirtTex.wrapS = shirtTex.wrapT = THREE.RepeatWrapping;
+    shirtTex.repeat.set(5, 5);
+    const hairTex = tex(hairCanvas());
+    hairTex.wrapS = hairTex.wrapT = THREE.RepeatWrapping;
+    hairTex.repeat.set(2, 1);
+
+    const M = {
+      skin: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff, map: skinTex, vertexColors: true, roughness: 0.64, sheen: 0.08,
+        sheenColor: new THREE.Color('#ffd2b4'), sheenRoughness: 0.55,
+        clearcoat: 0.015, clearcoatRoughness: 0.5, envMapIntensity: 0.2,
+      }),
+      skinPlain: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color().setStyle('#d4a489'), map: skinTex, roughness: 0.64, sheen: 0.08,
+        sheenColor: new THREE.Color('#ffd2b4'), sheenRoughness: 0.55, envMapIntensity: 0.2,
+      }),
+      skinShade: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#b97f61'), roughness: 0.6 }),
+      shirt: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color().setStyle('#f4f0e7'), map: shirtTex, roughness: 0.8, sheen: 0.22,
+        sheenColor: new THREE.Color('#ffffff'), sheenRoughness: 0.8, envMapIntensity: 0.22,
+      }),
+      shirtDouble: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color().setStyle('#f4f0e7'), roughness: 0.8, side: THREE.DoubleSide, envMapIntensity: 0.22,
+      }),
+      vest: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color().setStyle('#4e0f1b'), map: vestTex, roughness: 0.78, sheen: 0.32,
+        sheenColor: new THREE.Color('#9c2a3a'), sheenRoughness: 0.5, envMapIntensity: 0.18,
+      }),
+      lapel: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color().setStyle('#3c0a14'), roughness: 0.34, sheen: 0.9,
+        sheenColor: new THREE.Color('#8e2135'), sheenRoughness: 0.3, clearcoat: 0.25, clearcoatRoughness: 0.4, envMapIntensity: 0.5,
+      }),
+      vestTrim: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#2f0811'), roughness: 0.6 }),
+      bow: new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color().setStyle('#33101a'), roughness: 0.36, sheen: 0.85,
+        sheenColor: new THREE.Color('#8c2a3c'), sheenRoughness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5,
+      }),
+      hair: new THREE.MeshPhysicalMaterial({
+        color: 0xffffff, map: hairTex, roughness: 0.56, sheen: 0.28,
+        sheenColor: new THREE.Color('#5a3c27'), sheenRoughness: 0.5, clearcoat: 0.05, clearcoatRoughness: 0.55, envMapIntensity: 0.18,
+      }),
+      brow: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#3a2519'), roughness: 0.78 }),
+      lash: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#24160f'), roughness: 0.7 }),
+      mouth: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#6e3733'), roughness: 0.5 }),
+      tear: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#c98d80'), roughness: 0.45 }),
+      gold: this.mat.brass,
+      eye: new THREE.MeshPhysicalMaterial({
+        map: tex(eyeCanvas()), roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.0,
+      }),
+      badge: new THREE.MeshStandardMaterial({ map: tex(plaqueCanvas()), roughness: 0.32, metalness: 0.55, envMapIntensity: 0.9 }),
+    };
+
+    // ── busto: gilet avvolgente con profilo anatomico ──
+    const vest = new THREE.Mesh(
+      new THREE.LatheGeometry(TORSO_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), 48),
+      M.vest,
+    );
+    vest.scale.z = TORSO_Z;
+    vest.castShadow = true;
+    vest.receiveShadow = true;
+    g.add(vest);
+
+    // chiusura frontale, bottoni, targhetta
+    const seamPts = [];
+    for (let y = 1.268; y >= 0.86; y -= 0.045) seamPts.push(new THREE.Vector3(0, y, torsoFrontZ(y, 0) + 0.004));
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seamPts), 24, 0.0042, 6), M.vestTrim));
+
+    for (let i = 0; i < 4; i++) {
+      const y = 1.21 - i * 0.1;
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.016, 14, 10), M.gold);
+      b.scale.set(1, 1, 0.55);
+      b.position.set(0, y, torsoFrontZ(y, 0) + 0.011);
+      g.add(b);
+    }
+
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.027, 0.007), M.badge);
+    badge.position.set(-0.15, 1.3, torsoFrontZ(1.3, -0.15) + 0.004);
+    badge.rotation.y = -0.53;
+    g.add(badge);
+
+    // scollo a V della camicia, baveri satinati del gilet, taschino e fazzoletto
+    const vShirt = new THREE.Mesh(vPatchGeometry(), M.shirtDouble);
+    g.add(vShirt);
+    for (const sx of [-1, 1]) g.add(new THREE.Mesh(lapelGeometry(sx), M.lapel));
+    const ppx = 0.168, ppy = 1.208;
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.016, 0.006), M.vestTrim);
+    pocket.position.set(ppx, ppy, torsoFrontZ(ppy, ppx) + 0.006);
+    pocket.rotation.y = 0.44;
+    g.add(pocket);
+    const sqShape = new THREE.Shape();
+    sqShape.moveTo(-0.034, 0);
+    sqShape.lineTo(-0.012, 0.052);
+    sqShape.lineTo(0.004, 0.02);
+    sqShape.lineTo(0.02, 0.044);
+    sqShape.lineTo(0.034, 0);
+    sqShape.closePath();
+    const square = new THREE.Mesh(new THREE.ShapeGeometry(sqShape), M.shirtDouble);
+    square.position.set(ppx, ppy + 0.007, torsoFrontZ(ppy, ppx) + 0.011);
+    square.rotation.y = 0.44;
+    g.add(square);
+
+    // colletto della camicia: fascia e due punte ripiegate
+    const collarBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.071, 0.085, 0.055, 28, 1, true),
+      M.shirtDouble,
+    );
+    collarBand.position.set(0, 1.548, -0.006);
+    g.add(collarBand);
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0.016);
+    wingShape.lineTo(0.09, 0.008);
+    wingShape.quadraticCurveTo(0.104, -0.012, 0.086, -0.036);
+    wingShape.lineTo(0.026, -0.082);
+    wingShape.quadraticCurveTo(0.006, -0.064, 0.004, -0.03);
+    wingShape.closePath();
+    const wingGeo = new THREE.ShapeGeometry(wingShape, 10);
+    for (const sx of [-1, 1]) {
+      const wing = new THREE.Mesh(wingGeo, M.shirtDouble);
+      wing.position.set(sx * 0.022, 1.564, 0.07);
+      wing.scale.x = sx;
+      wing.rotation.set(-0.42, sx * 0.72, sx * 0.1);
+      wing.castShadow = true;
+      g.add(wing);
+    }
+
+    // farfallino in raso: due ali morbide estrose e nodo centrale
+    const bowShape = new THREE.Shape();
+    bowShape.moveTo(0.006, 0.012);
+    bowShape.quadraticCurveTo(0.026, 0.044, 0.056, 0.038);
+    bowShape.quadraticCurveTo(0.068, 0.022, 0.068, 0);
+    bowShape.quadraticCurveTo(0.068, -0.022, 0.056, -0.038);
+    bowShape.quadraticCurveTo(0.026, -0.044, 0.006, -0.012);
+    bowShape.closePath();
+    const bowWingGeo = new THREE.ExtrudeGeometry(bowShape, {
+      depth: 0.009, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 3, curveSegments: 10,
+    });
+    bowWingGeo.translate(0, 0, -0.0045);
+    const bow = new THREE.Group();
+    for (const sx of [-1, 1]) {
+      const wing = new THREE.Mesh(bowWingGeo, M.bow);
+      wing.scale.x = sx;
+      wing.rotation.z = sx * -0.06;
+      wing.castShadow = true;
+      bow.add(wing);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 16, 12), M.bow);
+    knot.scale.set(0.82, 1.0, 0.7);
+    knot.castShadow = true;
+    bow.add(knot);
+    bow.position.set(0, 1.474, torsoFrontZ(1.474, 0) + 0.016);
+    g.add(bow);
+
+    // ── collo e testa scolpita ──
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.084, 0.24, 22), M.skinPlain);
+    neck.position.set(0, 1.51, -0.012);
+    g.add(neck);
+
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, 1.62, 0);
+    headPivot.rotation.x = 0.12;
+    g.add(headPivot);
+
+    const head = new THREE.Group();
+    head.position.set(0, 0.145, 0.004);
+    headPivot.add(head);
+
+    const skull = new THREE.Mesh(sculptHeadGeometry(), M.skin);
+    skull.castShadow = true;
+    skull.receiveShadow = true;
+    head.add(skull);
+
+    // occhi con palpebre, ciglia assottigliate, piega della palpebra e angolo interno
+    const eyes = [];
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Group();
+      eye.position.set(sx * 0.060, 0.022, 0.131);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0245, 32, 24), M.eye);
+      eye.add(ball);
+      const lidTop = new THREE.Mesh(new THREE.SphereGeometry(0.0262, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.31), M.skinPlain);
+      lidTop.rotation.x = 0.31;
+      eye.add(lidTop);
+      const lidBot = new THREE.Mesh(new THREE.SphereGeometry(0.0262, 24, 14, 0, Math.PI * 2, Math.PI * 0.82, Math.PI * 0.18), M.skinPlain);
+      lidBot.rotation.x = 0.22;
+      eye.add(lidBot);
+      // linea delle ciglia sulla palpebra superiore
+      const lashCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.021 * sx, 0.002, 0.0165),
+        new THREE.Vector3(-0.01 * sx, 0.01, 0.0205),
+        new THREE.Vector3(0, 0.013, 0.0226),
+        new THREE.Vector3(0.01 * sx, 0.01, 0.0205),
+        new THREE.Vector3(0.022 * sx, 0.0025, 0.016),
+      ]);
+      eye.add(new THREE.Mesh(taperedTubeGeometry(lashCurve, 0.0018, 0.0024, 16, 5), M.lash));
+      // piega sopra la palpebra
+      const crease = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.02 * sx, 0.014, 0.015),
+        new THREE.Vector3(0, 0.023, 0.02),
+        new THREE.Vector3(0.021 * sx, 0.014, 0.015),
+      ]);
+      eye.add(new THREE.Mesh(taperedTubeGeometry(crease, 0.0012, 0.0012, 10, 5), M.mouth));
+      // angolo interno dell'occhio
+      const tear = new THREE.Mesh(new THREE.SphereGeometry(0.004, 8, 6), M.tear);
+      tear.position.set(-sx * 0.021, -0.001, 0.0155);
+      eye.add(tear);
+      head.add(eye);
+      eyes.push(eye);
+    }
+
+    // sopracciglia: archi assottigliati verso l'esterno
+    for (const sx of [-1, 1]) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sx * 0.024, 0.053, 0.181),
+        new THREE.Vector3(sx * 0.046, 0.0655, 0.168),
+        new THREE.Vector3(sx * 0.070, 0.065, 0.154),
+        new THREE.Vector3(sx * 0.092, 0.0575, 0.137),
+        new THREE.Vector3(sx * 0.105, 0.051, 0.123),
+      ]);
+      head.add(new THREE.Mesh(taperedTubeGeometry(curve, 0.0062, 0.0016, 26, 6), M.brow));
+    }
+
+    // orecchie con padiglione
+    for (const sx of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.04, 20, 16), M.skinPlain);
+      ear.scale.set(0.34, 1.0, 0.62);
+      ear.position.set(sx * 0.145, 0.012, -0.008);
+      ear.rotation.z = sx * -0.1;
+      ear.castShadow = true;
+      head.add(ear);
+      const concha = new THREE.Mesh(new THREE.SphereGeometry(0.022, 14, 10), M.skinShade);
+      concha.scale.set(0.3, 0.85, 0.5);
+      concha.position.set(sx * 0.153, 0.012, 0.004);
+      head.add(concha);
+    }
+
+    // capelli: calotta pettinata con riga laterale e ciuffo; crocchia sulla nuca
+    const hair = new THREE.Mesh(hairGeometry(), M.hair);
+    hair.castShadow = true;
+    hair.receiveShadow = true;
+    head.add(hair);
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.06, 24, 16), M.hair);
+    bun.scale.set(1.0, 0.88, 0.8);
+    bun.position.set(0, 0.066, -0.186);
+    bun.rotation.x = 0.3;
+    bun.castShadow = true;
+    head.add(bun);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.13, 8), M.gold);
+    pin.position.set(0, 0.07, -0.213);
+    pin.rotation.z = Math.PI / 2 + 0.18;
+    head.add(pin);
+
+    // ── braccia: spalla, gomito, polsino, gemello e mano con dita ──
+    const makeArm = (side) => {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.288, 1.355, -0.01);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.084, 22, 16), M.shirt);
+      cap.castShadow = true;
+      shoulder.add(cap);
+
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.071, 0.2, 8, 16), M.shirt);
+      upper.position.y = -0.145;
+      upper.castShadow = true;
+      shoulder.add(upper);
+
+      const elbow = new THREE.Group();
+      elbow.position.y = -0.295;
+      shoulder.add(elbow);
+
+      elbow.add(new THREE.Mesh(new THREE.SphereGeometry(0.069, 18, 14), M.shirt));
+      const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.185, 8, 16), M.shirt);
+      fore.position.y = -0.125;
+      fore.castShadow = true;
+      elbow.add(fore);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.06, 0.055, 20), M.shirt);
+      cuff.position.y = -0.245;
+      elbow.add(cuff);
+      const cufflink = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), M.gold);
+      cufflink.position.set(side * 0.058, -0.245, 0.004);
+      elbow.add(cufflink);
+
+      const hand = new THREE.Group();
+      hand.position.y = -0.3;
+      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.048, 18, 14), M.skinPlain);
+      palm.scale.set(0.95, 1.15, 0.5);
+      palm.position.y = -0.028;
+      palm.castShadow = true;
+      hand.add(palm);
+      const flen = [0.05, 0.058, 0.054, 0.043];
+      const fx = [-0.03, -0.01, 0.01, 0.029];
+      for (let f = 0; f < 4; f++) {
+        const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, flen[f], 5, 10), M.skinPlain);
+        finger.position.set(fx[f], -0.078 - flen[f] * 0.45, 0.004);
+        finger.rotation.x = 0.24 + f * 0.04;
+        finger.castShadow = true;
+        hand.add(finger);
+      }
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0145, 0.036, 5, 10), M.skinPlain);
+      thumb.position.set(-side * 0.05, -0.028, 0.02);
+      thumb.rotation.set(0.15, 0, -side * 0.95);
+      hand.add(thumb);
+      elbow.add(hand);
+      return { shoulder, elbow, hand };
+    };
+    const armL = makeArm(-1);
+    const armR = makeArm(1);
+    armL.shoulder.rotation.set(-0.42, 0, -0.16);
+    armL.elbow.rotation.x = -1.0;
+    armR.shoulder.rotation.set(-0.42, 0, 0.16);
+    armR.elbow.rotation.x = -1.0;
+    g.add(armL.shoulder, armR.shoulder);
+
+    // il croupier sta dietro il tavolo, in piedi
+    g.position.set(0, -1.0, -2.94);
+    g.scale.setScalar(1.45);
+    this.scene.add(g);
+
+    this.dealer = {
+      group: g, armL, armR, headPivot, head, eyes,
+      baseY: -1.0, blinkAt: 2.4, blinkT: 0, blinkDur: 0.16,
+      look: 0, saccX: 0, saccY: 0, saccTX: 0, saccTY: 0, saccT: 0.4, gazeYaw: 0, gazePitch: 0.12,
+    };
+  }
+
+  /** Il croupier allunga il braccio verso il tavolo (quando pesca una carta). */
+  dealerPulse() {
+    this.dealPulse = 0.55;
+  }
+
+  /* ── roulette 3D ─────────────────────────────────────────────────────── */
+
+  #buildWheel() {
+    const g = new THREE.Group();
+    g.position.set(0, 0.02, -1.42);
+
+    // vasca in legno lucido
+    const bowl = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.02, 0.9, 0.16, 64),
+      new THREE.MeshPhysicalMaterial({ color: 0x3a1c0e, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.25, envMapIntensity: 0.9 }),
+    );
+    bowl.position.y = 0.02;
+    bowl.castShadow = true;
+    bowl.receiveShadow = true;
+    g.add(bowl);
+
+    const lip = new THREE.Mesh(
+      new THREE.TorusGeometry(1.0, 0.058, 16, 72),
+      new THREE.MeshPhysicalMaterial({ color: 0x4e2511, roughness: 0.26, clearcoat: 0.8, clearcoatRoughness: 0.2, envMapIntensity: 0.9 }),
+    );
+    lip.rotation.x = Math.PI / 2;
+    lip.position.y = 0.11;
+    lip.castShadow = true;
+    g.add(lip);
+
+    const brassRing = new THREE.Mesh(new THREE.TorusGeometry(0.955, 0.014, 8, 72), this.mat.brass);
+    brassRing.rotation.x = Math.PI / 2;
+    brassRing.position.y = 0.158;
+    g.add(brassRing);
+
+    // rotore che gira
+    const rotor = new THREE.Group();
+    rotor.position.y = 0.15;
+    g.add(rotor);
+
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.9, 96),
+      new THREE.MeshPhysicalMaterial({
+        map: tex(wheelCanvas()), roughness: 0.38, metalness: 0.05, clearcoat: 0.55, clearcoatRoughness: 0.22, envMapIntensity: 0.8,
+      }),
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.receiveShadow = true;
+    rotor.add(disc);
+
+    // deflettori d'argento sulla pista
+    const deflGeo = new THREE.OctahedronGeometry(0.036, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.35;
+      const d = new THREE.Mesh(deflGeo, this.mat.silver);
+      d.position.set(Math.cos(a) * 0.795, 0.04, Math.sin(a) * 0.795);
+      d.scale.set(1, 0.55, 1);
+      d.rotation.y = a;
+      d.castShadow = true;
+      rotor.add(d);
+    }
+
+    // mozzo, cupola, torretta e quattro razze
+    const hubBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.41, 0.09, 44),
+      new THREE.MeshPhysicalMaterial({ color: 0x6b3c18, roughness: 0.3, clearcoat: 0.6, clearcoatRoughness: 0.3, envMapIntensity: 0.8 }),
+    );
+    hubBase.position.y = 0.045;
+    hubBase.castShadow = true;
+    rotor.add(hubBase);
+
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2),
+      this.mat.brass,
+    );
+    dome.position.y = 0.085;
+    dome.scale.set(1, 0.48, 1);
+    dome.castShadow = true;
+    rotor.add(dome);
+
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.11, 24), this.mat.brass);
+    turret.position.y = 0.28;
+    turret.castShadow = true;
+    rotor.add(turret);
+
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 22, 16), this.mat.brass);
+    knob.position.y = 0.355;
+    knob.castShadow = true;
+    rotor.add(knob);
+
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const spoke = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.28, 5, 10), this.mat.brass);
+      spoke.position.set(Math.cos(a) * 0.17, 0.255, Math.sin(a) * 0.17);
+      spoke.rotation.z = Math.PI / 2;
+      spoke.rotation.y = -a;
+      spoke.castShadow = true;
+      rotor.add(spoke);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), this.mat.brass);
+      tip.position.set(Math.cos(a) * 0.335, 0.255, Math.sin(a) * 0.335);
+      tip.castShadow = true;
+      rotor.add(tip);
+    }
+
+    // pallina d'avorio
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(0.05, 26, 18),
+      new THREE.MeshPhysicalMaterial({ color: 0xfbf7ea, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1 }),
+    );
+    ball.visible = false;
+    ball.castShadow = true;
+    g.add(ball);
+
+    this.scene.add(g);
+    this.wheelGroup = g;
+    this.rotor = rotor;
+    this.ballMesh = ball;
+    this.wheel = { active: false, t: 0, duration: 3.4 };
+  }
+
+  spinWheel(pocket, duration = 3.4) {
+    if (!this.wheel || !this.rotor) return;
+    const idx = Math.max(0, WHEEL_ORDER.indexOf(Number(pocket)));
+    const phi0 = this.rotor.rotation.y;
+    const phiEnd = phi0 + Math.PI * 2 * 4.35;
+    const beta = ((idx + 0.5) / WHEEL_ORDER.length) * Math.PI * 2;
+    Object.assign(this.wheel, { active: true, t: 0, duration, phi0, phiEnd, ballEnd: beta - phiEnd, holdUntil: 0 });
+    this.ballMesh.visible = true;
+  }
+
+  #updateWheel(dt) {
+    const w = this.wheel;
+    if (!w?.active) return;
+    w.t += dt;
+    const p = clamp01(w.t / w.duration);
+    const e = easeOutQuart(p);
+    this.rotor.rotation.y = lerp(w.phi0, w.phiEnd, e);
+
+    // la pallina perde velocità, scende nella pista e rimbalza nella casella
+    const settle = p > 0.82 ? Math.sin(((p - 0.82) / 0.18) * Math.PI) * 0.075 : 0;
+    const bounce = p > 0.9 ? Math.abs(Math.sin(((p - 0.9) / 0.1) * Math.PI * 3)) * 0.025 * (1 - (p - 0.9) / 0.1) : 0;
+    const radius = lerp(0.835, WHEEL_BALL_REST, easeOutCubic(p)) + settle;
+    const angle = w.ballEnd + (1 - e) * Math.PI * 2 * 7;
+    this.ballMesh.position.set(
+      Math.cos(angle) * radius,
+      0.2 + bounce,
+      Math.sin(angle) * radius,
+    );
+    this.ballMesh.rotation.y += dt * 14;
+
+    if (p >= 1) {
+      w.active = false;
+      w.holdUntil = this.time + 0.5; // resta un attimo sulla ruota prima di tornare indietro
+      this.ballMesh.position.set(Math.cos(w.ballEnd) * WHEEL_BALL_REST, 0.2, Math.sin(w.ballEnd) * WHEEL_BALL_REST);
+    }
+  }
+
+  /** Zoom sulla ruota mentre gira, poi ritorno alla vista del tavolo. */
+  #updateCamera(dt) {
+    const w = this.wheel;
+    const target = w && (w.active || (w.holdUntil && this.time < w.holdUntil)) ? 1 : 0;
+    if (Math.abs(this.camT - target) < 1e-4) { this.camT = target; return; }
+    const speed = target === 1 ? 1 / 0.8 : 1 / 0.7;
+    this.camT += Math.sign(target - this.camT) * Math.min(Math.abs(target - this.camT), dt * speed);
+    const e = this.camT * this.camT * (3 - 2 * this.camT);
+    this.camera.position.lerpVectors(this.camBase.pos, this.camZoom.pos, e);
+    const look = new THREE.Vector3().lerpVectors(this.camBase.look, this.camZoom.look, e);
+    this.camera.lookAt(look);
+    if (this.winSpot?.visible) this.winSpot.scale.setScalar(1 + Math.sin(this.time * 6) * 0.12);
+  }
+
+  /* ── texture carte e fiches (in cache) ───────────────────────────────── */
+
+  #faceTexture(card, sicilian) {
+    if (!card || card.hidden) return this.#backTexture(sicilian);
+    const key = `${sicilian ? 's' : 'f'}:${card.r}:${card.s}`;
+    let t = this.faceTex.get(key);
+    if (!t) {
+      // carta ufficiale (scansione siciliana o mazzo francese) se disponibile
+      const img = sicilian ? sicilianCardImage(card) : frenchCardImage(card);
+      if (img) {
+        t = new THREE.Texture(img);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 8;
+        t.needsUpdate = true;
+      } else {
+        t = tex(sicilian ? sicilianFaceCanvas(card) : standardFaceCanvas(card));
+      }
+      this.faceTex.set(key, t);
+    }
+    return t;
+  }
+
+  #backTexture(sicilian) {
+    const key = `back:${sicilian ? 's' : 'f'}`;
+    let t = this.faceTex.get(key);
+    if (!t) {
+      // dorso reale del mazzo (siciliano Modiano o francese) se disponibile
+      const img = sicilian ? sicilianBackImage() : frenchBackImage();
+      if (img) {
+        t = new THREE.Texture(img);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 8;
+        t.needsUpdate = true;
+      } else {
+        t = tex(cardBackCanvas(sicilian));
+      }
+      this.faceTex.set(key, t);
+    }
+    return t;
+  }
+
+  #chipTextures(color, label) {
+    const key = `${color}:${label}`;
+    let t = this.chipTex.get(key);
+    if (!t) {
+      const { top, side } = chipCanvases(color, label);
+      t = { top: tex(top), side: tex(side) };
+      this.chipTex.set(key, t);
+    }
+    return t;
+  }
+
+  /* ── carte ───────────────────────────────────────────────────────────── */
+
+  static #cardId(card) {
+    return card && !card.hidden ? `${card.r}|${card.s}` : null;
+  }
+
+  #spawnCard(spec, sicilian, delay) {
+    const hidden = !!spec.faceDown || !spec.card || spec.card.hidden;
+    // le carte siciliane sono più strette (50x83,5 mm, rapporto 0,6)
+    const w = sicilian ? 0.6 : 0.7;
+    const h = 0.98;
+    const geo = new THREE.BoxGeometry(w, h, 0.02);
+    const side = new THREE.MeshStandardMaterial({ color: 0xf3eee2, roughness: 0.6 });
+    const frontTex = this.#faceTexture(hidden ? null : spec.card, sicilian);
+    const front = new THREE.MeshPhysicalMaterial({
+      map: frontTex,
+      emissive: 0xffffff,
+      emissiveMap: frontTex,
+      emissiveIntensity: 0.16,
+      transparent: true,
+      alphaTest: 0.35,
+      roughness: 0.42,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.35,
+      envMapIntensity: 0.5,
+    });
+    const back = new THREE.MeshPhysicalMaterial({
+      map: this.#backTexture(sicilian),
+      transparent: true,
+      alphaTest: 0.35,
+      roughness: 0.5,
+      clearcoat: 0.3,
+      clearcoatRoughness: 0.4,
+      envMapIntensity: 0.4,
+    });
+    const mesh = new THREE.Mesh(geo, [side, side, side, side, front, back]);
+    mesh.castShadow = true;
+    mesh.scale.setScalar(CARD_SCALE);
+    mesh.rotation.order = 'YXZ';
+    mesh.rotation.y = spec.flat ?? 0;
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.copy(this.shoe);
+    this.scene.add(mesh);
+
+    return {
+      mesh, front, back,
+      key: spec.key,
+      start: this.shoe.clone(),
+      target: new THREE.Vector3(spec.pos.x, spec.pos.y, spec.pos.z),
+      flat: spec.flat ?? 0,
+      delay,
+      dur: 0.42,
+      t: 0,
+      anim: 'deal',
+      faceDown: hidden,
+      hidden,
+      cardId: hidden ? null : Casino3D.#cardId(spec.card),
+      rotX: Math.PI / 2,
+      flipFrom: Math.PI / 2,
+      flipTo: null,
+      flipT: 0,
+    };
+  }
+
+  #applyFace(entry, card, sicilian) {
+    if (card && !card.hidden) {
+      const t = this.#faceTexture(card, sicilian);
+      entry.front.map = t;
+      entry.front.emissiveMap = t;
+      entry.front.needsUpdate = true;
+      entry.hidden = false;
+      entry.cardId = Casino3D.#cardId(card);
+    }
+  }
+
+  /**
+   * Sincronizza le carte sul tavolo con la lista richiesta.
+   * Le carte nuove entrano dallo shoe una dopo l'altra; quelle che cambiano
+   * da coperte a scoperte si girano; quelle non più richieste spariscono.
+   */
+  syncCards(specs, { sicilian = false, step = 0.17, startDelay = 0.06 } = {}) {
+    const seen = new Set();
+    let added = 0;
+
+    for (const spec of specs) {
+      seen.add(spec.key);
+      const existing = this.cardMap.get(spec.key);
+      if (!existing) {
+        const entry = this.#spawnCard(spec, sicilian, startDelay + added * step);
+        this.cardMap.set(spec.key, entry);
+        this.anims.push(entry);
+        added += 1;
+        continue;
+      }
+
+      existing.target.set(spec.pos.x, spec.pos.y, spec.pos.z);
+      if (spec.flat !== undefined) existing.flat = spec.flat;
+
+      const wantDown = !!spec.faceDown || !spec.card || spec.card.hidden;
+      const cid = wantDown ? null : Casino3D.#cardId(spec.card);
+      if (!wantDown && existing.cardId !== cid) {
+        // in questa posizione c'è una carta diversa (es. dopo una divisione):
+        // la nuova carta entra dallo shoe come una carta appena servita
+        this.#applyFace(existing, spec.card, sicilian);
+        existing.faceDown = false;
+        existing.delay = startDelay + added * step;
+        existing.start.copy(this.shoe);
+        existing.t = 0;
+        existing.anim = 'deal';
+        existing.rotX = Math.PI / 2;
+        existing.flipTo = null;
+        existing.mesh.position.copy(this.shoe);
+        added += 1;
+      } else if (wantDown !== existing.faceDown) {
+        existing.faceDown = wantDown;
+        existing.flipFrom = existing.rotX;
+        existing.flipTo = wantDown ? Math.PI / 2 : -Math.PI / 2;
+        existing.flipT = 0;
+        existing.anim = 'flip';
+        if (!wantDown) this.#applyFace(existing, spec.card, sicilian);
+      } else if (!wantDown && existing.hidden) {
+        this.#applyFace(existing, spec.card, sicilian);
+      }
+    }
+
+    for (const [key, entry] of [...this.cardMap]) {
+      if (seen.has(key)) continue;
+      this.cardMap.delete(key);
+      this.scene.remove(entry.mesh);
+      entry.mesh.geometry.dispose();
+      entry.front.dispose();
+      entry.back.dispose();
+      const i = this.anims.indexOf(entry);
+      if (i >= 0) this.anims.splice(i, 1);
+    }
+
+    return { added, total: startDelay + added * step + (added ? 0.45 : 0) };
+  }
+
+  /* ── fiches ──────────────────────────────────────────────────────────── */
+
+  #spawnChip(spec, delay) {
+    const color = spec.color ?? 0xc0392b;
+    const label = CHIP_LABELS[color] ?? '';
+    const texs = this.#chipTextures(color, label);
+    const geo = new THREE.CylinderGeometry(0.165, 0.165, 0.05, 44);
+    const sideMat = new THREE.MeshStandardMaterial({ map: texs.side, roughness: 0.46, envMapIntensity: 0.5 });
+    const topMat = new THREE.MeshStandardMaterial({ map: texs.top, roughness: 0.4, envMapIntensity: 0.7 });
+    const bottomMat = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+    const mesh = new THREE.Mesh(geo, [sideMat, topMat, bottomMat]);
+    mesh.castShadow = true;
+
+    const group = new THREE.Group();
+    group.add(mesh);
+
+    const pos = new THREE.Vector3(spec.pos.x, spec.pos.y + 0.02, spec.pos.z);
+    group.position.set(pos.x, pos.y + 0.9, pos.z);
+    group.rotation.y = Math.random() * Math.PI;
+    this.scene.add(group);
+
+    return {
+      group, mesh, sideMat, topMat, bottomMat, color: null,
+      key: spec.key,
+      target: pos,
+      t: 0,
+      delay,
+      dur: 0.34,
+      anim: 'drop',
+    };
+  }
+
+  syncChips(specs, { step = 0.06, startDelay = 0.04 } = {}) {
+    const seen = new Set();
+    let added = 0;
+    for (const spec of specs) {
+      seen.add(spec.key);
+      const existing = this.chipMap.get(spec.key);
+      if (!existing) {
+        const entry = this.#spawnChip(spec, startDelay + added * step);
+        this.chipMap.set(spec.key, entry);
+        this.anims.push(entry);
+        added += 1;
+        continue;
+      }
+      existing.target.set(spec.pos.x, spec.pos.y + 0.02, spec.pos.z);
+      const color = spec.color ?? 0xc0392b;
+      if (existing.color !== color) {
+        existing.color = color;
+        const texs = this.#chipTextures(color, CHIP_LABELS[color] ?? '');
+        existing.sideMat.map = texs.side;
+        existing.topMat.map = texs.top;
+        existing.sideMat.needsUpdate = true;
+        existing.topMat.needsUpdate = true;
+        existing.bottomMat.color.setHex(color);
+      }
+    }
+    for (const [key, entry] of [...this.chipMap]) {
+      if (seen.has(key)) continue;
+      this.#removeChip(key, entry, false);
+    }
+  }
+
+  /** Le fiches vincenti restano (keep), le altre volano verso il croupier. */
+  clearChips({ toDealer = false, keep = [] } = {}) {
+    const keepSet = new Set(keep);
+    for (const [key, entry] of [...this.chipMap]) {
+      if (keepSet.has(key)) continue;
+      this.#removeChip(key, entry, toDealer);
+    }
+  }
+
+  #removeChip(key, entry, toDealer) {
+    this.chipMap.delete(key);
+    if (toDealer) {
+      entry.anim = 'exit';
+      entry.t = 0;
+      entry.delay = 0;
+      entry.start = entry.group.position.clone();
+      entry.exitTo = new THREE.Vector3(0.3, 0.25, -2.5);
+    } else {
+      this.scene.remove(entry.group);
+      entry.mesh.geometry.dispose();
+      entry.sideMat.dispose();
+      entry.topMat.dispose();
+      entry.bottomMat.dispose();
+      const i = this.anims.indexOf(entry);
+      if (i >= 0) this.anims.splice(i, 1);
+    }
+  }
+
+  /* ── aggiornamento per frame ─────────────────────────────────────────── */
+
+  update(dt) {
+    this.time += dt;
+
+    for (const entry of [...this.anims]) {
+      if (entry.mesh && !entry.group) {
+        // carta
+        if (entry.anim === 'idle') {
+          const pos = entry.mesh.position;
+          pos.x += (entry.target.x - pos.x) * Math.min(1, dt * 12);
+          pos.y += (entry.target.y - pos.y) * Math.min(1, dt * 12);
+          pos.z += (entry.target.z - pos.z) * Math.min(1, dt * 12);
+          continue;
+        }
+        if (entry.delay > 0) { entry.delay -= dt; continue; }
+        if (entry.anim === 'deal') {
+          entry.t += dt;
+          const p = clamp01(entry.t / entry.dur);
+          const e = easeOutCubic(p);
+          const pos = entry.mesh.position;
+          pos.x = lerp(entry.start.x, entry.target.x, e);
+          pos.z = lerp(entry.start.z, entry.target.z, e);
+          pos.y = lerp(entry.start.y, entry.target.y, e) + Math.sin(Math.PI * p) * 0.42;
+          if (entry.faceDown) {
+            entry.rotX = Math.PI / 2;
+          } else {
+            const fp = clamp01((p - 0.5) / 0.5);
+            entry.rotX = lerp(Math.PI / 2, -Math.PI / 2, easeOutCubic(fp));
+          }
+          entry.mesh.rotation.x = entry.rotX;
+          entry.mesh.rotation.y = entry.flat * e;
+          if (p >= 1) {
+            entry.anim = 'idle';
+            entry.mesh.position.copy(entry.target);
+            entry.rotX = entry.faceDown ? Math.PI / 2 : -Math.PI / 2;
+            entry.mesh.rotation.x = entry.rotX;
+            entry.mesh.rotation.y = entry.flat;
+          }
+        } else if (entry.anim === 'flip') {
+          entry.flipT += dt / 0.45;
+          const p = clamp01(entry.flipT);
+          entry.rotX = lerp(entry.flipFrom, entry.flipTo, easeOutCubic(p));
+          entry.mesh.rotation.x = entry.rotX;
+          if (p >= 1) entry.anim = 'idle';
+        }
+      } else if (entry.group) {
+        // fiche
+        if (entry.delay > 0) { entry.delay -= dt; continue; }
+        if (entry.anim === 'drop') {
+          entry.t += dt;
+          const p = clamp01(entry.t / entry.dur);
+          const e = easeOutCubic(p);
+          const bounce = p > 0.8 ? Math.sin(((p - 0.8) / 0.2) * Math.PI) * 0.05 : 0;
+          entry.group.position.y = lerp(entry.target.y + 0.9, entry.target.y, e) + bounce;
+          if (p >= 1) {
+            entry.anim = 'idle';
+            entry.group.position.copy(entry.target);
+          }
+        } else if (entry.anim === 'exit') {
+          entry.t += dt / 0.5;
+          const p = clamp01(entry.t);
+          const e = easeOutCubic(p);
+          entry.group.position.x = lerp(entry.start.x, entry.exitTo.x, e);
+          entry.group.position.z = lerp(entry.start.z, entry.exitTo.z, e);
+          entry.group.position.y = lerp(entry.start.y, entry.exitTo.y, e) + Math.sin(Math.PI * p) * 0.5;
+          entry.group.scale.setScalar(1 - p * 0.4);
+          if (p >= 1) {
+            this.scene.remove(entry.group);
+            entry.mesh.geometry.dispose();
+            entry.sideMat.dispose();
+            entry.topMat.dispose();
+            entry.bottomMat.dispose();
+            const i = this.anims.indexOf(entry);
+            if (i >= 0) this.anims.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    // croupier: respiro, sguardo, battito di ciglia e gesto di pesca
+    if (this.dealer) {
+      const d = this.dealer;
+      this.dealPulse = Math.max(0, this.dealPulse - dt);
+      const pulse = this.dealPulse > 0 ? Math.sin((1 - this.dealPulse / 0.55) * Math.PI) : 0;
+      const t = this.time;
+
+      // postura: leggero respiro, spostamento di peso e inclinazione verso il tavolo
+      d.group.position.y = d.baseY + Math.sin(t * 1.22) * 0.009;
+      d.group.rotation.z = Math.sin(t * 0.4) * 0.012;
+      d.group.rotation.y = Math.sin(t * 0.31) * 0.035 + pulse * 0.15;
+      d.group.rotation.x = pulse * 0.07;
+
+      // braccia: la destra pesca verso lo shoe, la sinistra accompagna
+      d.armR.shoulder.rotation.x = -0.42 - pulse * 0.95 + Math.sin(t * 1.22 + 0.5) * 0.012;
+      d.armR.shoulder.rotation.z = 0.16 - pulse * 0.3;
+      d.armR.elbow.rotation.x = -1.0 + pulse * 0.6;
+      d.armR.hand.rotation.x = pulse * 0.45;
+      d.armL.shoulder.rotation.x = -0.42 - pulse * 0.16 + Math.sin(t * 1.22 + 0.2) * 0.01;
+      d.armL.elbow.rotation.x = -1.0 + pulse * 0.14;
+      d.armL.hand.rotation.x = -pulse * 0.12;
+
+      // testa: segue il gioco (la scarpa a destra, poi il tavolo al centro)
+      d.look += ((pulse > 0.05 ? 1 : 0) - d.look) * Math.min(1, dt * 5);
+      const restYaw = Math.sin(t * 0.33) * 0.11 + Math.sin(t * 0.71 + 1.7) * 0.025;
+      const restPitch = 0.13 + Math.sin(t * 0.27 + 0.8) * 0.03;
+      const actYaw = this.game === 'roulette' ? -0.04 : 0.42;
+      const actPitch = 0.34;
+      const yaw = restYaw + (actYaw - restYaw) * d.look;
+      const pitch = restPitch + (actPitch - restPitch) * d.look;
+      d.headPivot.rotation.y = yaw;
+      d.headPivot.rotation.x = pitch + pulse * 0.04;
+      d.headPivot.rotation.z = -yaw * 0.1 + Math.sin(t * 0.5) * 0.012;
+
+      // occhi: piccoli spostamenti rapidi dello sguardo (saccadi)
+      d.saccT -= dt;
+      if (d.saccT <= 0) {
+        d.saccT = 0.55 + Math.random() * 1.5;
+        d.saccTX = (Math.random() - 0.5) * 0.2 - d.look * 0.1;
+        d.saccTY = (Math.random() - 0.5) * 0.09 + d.look * 0.08;
+      }
+      d.saccX += (d.saccTX - d.saccX) * Math.min(1, dt * 16);
+      d.saccY += (d.saccTY - d.saccY) * Math.min(1, dt * 16);
+      const eyeYaw = Math.max(-0.26, Math.min(0.26, yaw * 0.1 + d.saccX + Math.sin(t * 0.37) * 0.015));
+      const eyePitch = Math.max(-0.16, Math.min(0.2, pitch * 0.14 - 0.03 + d.saccY));
+      for (const e of d.eyes) {
+        e.rotation.y = eyeYaw;
+        e.rotation.x = eyePitch;
+      }
+
+      // battito di ciglia
+      if (t > d.blinkAt) {
+        d.blinkT = 0.16;
+        d.blinkAt = t + 2.4 + Math.random() * 3.6;
+      }
+      if (d.blinkT > 0) {
+        d.blinkT -= dt;
+        const p = Math.min(1, Math.max(0, d.blinkT / 0.16));
+        const k = 1 - 0.92 * Math.pow(Math.sin(p * Math.PI), 0.7);
+        for (const e of d.eyes) e.scale.y = k;
+      } else {
+        for (const e of d.eyes) e.scale.y = 1;
+      }
+    }
+
+    this.#updateWheel(dt);
+    if (this.wheel) this.#updateCamera(dt);
+  }
+
+  render() {
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  destroy() {
+    for (const entry of this.anims) {
+      if (entry.mesh && !entry.group) {
+        entry.mesh.geometry?.dispose?.();
+        entry.front?.dispose?.();
+        entry.back?.dispose?.();
+      }
+      if (entry.group) {
+        entry.mesh?.geometry?.dispose?.();
+        entry.sideMat?.dispose?.();
+        entry.topMat?.dispose?.();
+        entry.bottomMat?.dispose?.();
+      }
+    }
+    this.anims = [];
+    this.cardMap.clear();
+    this.chipMap.clear();
+    for (const t of this.faceTex.values()) t.dispose();
+    this.faceTex.clear();
+    for (const t of this.chipTex.values()) { t.top.dispose(); t.side.dispose(); }
+    this.chipTex.clear();
+    this.scene.traverse((o) => {
+      o.geometry?.dispose?.();
+      if (Array.isArray(o.material)) o.material.forEach((m) => { m.map?.dispose?.(); m.dispose?.(); });
+      else { o.material?.map?.dispose?.(); o.material?.dispose?.(); }
+    });
+    this.renderer.dispose();
+    this.canvas.remove();
+  }
+}
+
+/* ── croupier: geometria scolpita e profilo del busto ─────────────────── */
+
+const sstep = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const gauss = (d, w) => Math.exp(-(d * d) / (w * w));
+
+// profilo del busto (raggio x, quota y): fianchi, vita, petto, spalle, collo
+const TORSO_PROFILE = [
+  [0.255, 0.84], [0.272, 0.92], [0.268, 1.02], [0.27, 1.12], [0.283, 1.22],
+  [0.3, 1.32], [0.308, 1.4], [0.295, 1.46], [0.25, 1.505], [0.17, 1.535],
+  [0.105, 1.55], [0.092, 1.575],
+];
+const TORSO_Z = 0.68;
+
+function torsoRadius(y) {
+  const p = TORSO_PROFILE;
+  if (y <= p[0][1]) return p[0][0];
+  for (let i = 1; i < p.length; i++) {
+    if (y <= p[i][1]) {
+      const t = (y - p[i - 1][1]) / (p[i][1] - p[i - 1][1]);
+      return p[i - 1][0] + (p[i][0] - p[i - 1][0]) * t;
+    }
+  }
+  return p[p.length - 1][0];
+}
+
+// z della superficie frontale del busto nella posizione (x, y)
+function torsoFrontZ(y, x) {
+  const r = torsoRadius(y);
+  return TORSO_Z * Math.sqrt(Math.max(0, r * r - x * x));
+}
+
+// scollo a V della camicia, adagiato sulla curva del petto
+function vPatchGeometry() {
+  const yTop = 1.5, yBot = 1.262, wTop = 0.062, cols = 6, rows = 10;
+  const positions = [], indices = [];
+  for (let r = 0; r <= rows; r++) {
+    const t = r / rows;
+    const y = yTop + (yBot - yTop) * t;
+    const hw = wTop * (1 - t) + 0.002;
+    for (let c = 0; c <= cols; c++) {
+      const x = -hw + (2 * hw * c) / cols;
+      positions.push(x, y, torsoFrontZ(y, x) + 0.006);
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = r * (cols + 1) + c, b = a + 1, d = a + cols + 1, e = d + 1;
+      indices.push(a, d, b, b, d, e);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// testa umana scolpita: sfera deformata con fronte, orbite, naso, guance,
+// labbra, mento e mascella; i colori sono dipinti per vertice
+function sculptHeadGeometry() {
+  const geo = new THREE.SphereGeometry(1, 112, 84);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const v = new THREE.Vector3();
+  const base = new THREE.Color().setStyle('#dcae95');
+  const cTmp = new THREE.Color();
+  const cCheek = new THREE.Color().setStyle('#dd8a74');
+  const cLip = new THREE.Color().setStyle('#b45e57');
+  const cLipLight = new THREE.Color().setStyle('#c9786e');
+  const cNose = new THREE.Color().setStyle('#e09d85');
+  const cNostril = new THREE.Color().setStyle('#7d4a3b');
+  const cUnderEye = new THREE.Color().setStyle('#c39580');
+  const cStubble = new THREE.Color().setStyle('#b09280');
+  const cLidShade = new THREE.Color().setStyle('#c99a84');
+  const cMouthLine = new THREE.Color().setStyle('#6a3631');
+
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    const nx = v.x, ny = v.y, nz = v.z;
+    const ax = Math.abs(nx);
+    const front = sstep(0.14, 0.72, nz);
+    const softFront = sstep(-0.1, 0.58, nz);
+
+    // fronte e tempie
+    const forehead = 0.022 * gauss(ny - 0.5, 0.22) * gauss(nx, 0.42) * front;
+    const temple = -0.022 * gauss(ax - 0.68, 0.12) * gauss(ny - 0.28, 0.16);
+    // arcata sopraccigliare, orbite e palpebra
+    const brow = 0.05 * gauss(ny - 0.255, 0.052) * front * (1 - 0.4 * gauss(ax - 0.52, 0.2));
+    const socket = -0.09 * gauss(ax - 0.36, 0.105) * gauss(ny - 0.105, 0.078) * front;
+    const lid = 0.024 * gauss(ax - 0.36, 0.1) * gauss(ny - 0.185, 0.04) * front;
+    // naso: ponte, punta, narici
+    const bridge = 0.05 * gauss(nx, 0.058) * gauss(ny + 0.02, 0.17) * front;
+    const tip = 0.088 * gauss(nx, 0.06) * gauss(ny + 0.15, 0.065) * front;
+    const alae = 0.046 * gauss(ax - 0.062, 0.03) * gauss(ny + 0.168, 0.035) * front;
+    const nostril = -0.03 * gauss(ax - 0.042, 0.02) * gauss(ny + 0.208, 0.02) * front;
+    // guance e zigomi
+    const cheekbone = 0.02 * gauss(ax - 0.5, 0.115) * gauss(ny + 0.02, 0.09) * softFront;
+    const cheeks = 0.02 * gauss(ax - 0.36, 0.13) * gauss(ny + 0.24, 0.12) * front;
+    const fold = -0.016 * gauss(ax - 0.215, 0.032) * gauss(ny + 0.29, 0.09) * front;
+    // philtrum, labbra (angoli lievemente sollevati), mento
+    const my = ny + 0.435 - 0.03 * sstep(0.055, 0.17, ax);
+    const philtrum = -0.014 * gauss(nx, 0.026) * gauss(my + 0.125, 0.045) * front;
+    const upLip = 0.048 * gauss(nx, 0.145) * gauss(my + 0.05, 0.033) * front
+      - 0.012 * gauss(nx, 0.03) * gauss(my + 0.067, 0.018) * front;
+    const mouthCut = -0.05 * gauss(nx, 0.15) * gauss(my, 0.02) * front;
+    const lowLip = 0.058 * gauss(nx, 0.135) * gauss(my - 0.055, 0.036) * front;
+    const chin = 0.07 * gauss(nx, 0.15) * gauss(ny + 0.62, 0.105) * front;
+    const jaw = 0.03 * gauss(ax - 0.5, 0.1) * gauss(ny + 0.46, 0.1) * softFront;
+
+    const r = 1 + forehead + temple + brow + socket + lid + bridge + tip + alae + nostril
+      + cheekbone + cheeks + fold + philtrum + upLip + mouthCut + lowLip + chin + jaw;
+    // viso più stretto in basso (mascella affusolata)
+    const sx = 1 - (ny < 0 ? 0.24 * Math.pow(-ny, 1.65) : 0);
+    const sz = 1 - 0.045 * Math.max(0, ny);
+    pos.setXYZ(i, nx * r * 0.148 * sx, ny * r * 0.196, nz * r * sz * 0.178);
+
+    // colori
+    cTmp.copy(base);
+    cTmp.lerp(cLidShade, 0.25 * gauss(ax - 0.36, 0.1) * gauss(ny - 0.2, 0.035) * front);
+    cTmp.lerp(cUnderEye, 0.3 * gauss(ax - 0.35, 0.09) * gauss(ny + 0.03, 0.04) * front);
+    cTmp.lerp(cCheek, 0.24 * gauss(ax - 0.42, 0.14) * gauss(ny + 0.16, 0.12) * front);
+    const lipMask = Math.min(1,
+      0.95 * gauss(nx, 0.135) * gauss(my + 0.05, 0.036) * front
+      + 0.95 * gauss(nx, 0.13) * gauss(my - 0.055, 0.04) * front);
+    cTmp.lerp(cLip, lipMask * 0.9);
+    cTmp.lerp(cLipLight, 0.35 * lipMask * gauss(my - 0.06, 0.02) * front);
+    cTmp.lerp(cMouthLine, Math.min(1, 1.0 * gauss(nx, 0.15) * gauss(my, 0.022) * front));
+    cTmp.lerp(cNose, 0.2 * gauss(nx, 0.06) * gauss(ny + 0.15, 0.06) * front);
+    cTmp.lerp(cNostril, 0.75 * gauss(ax - 0.042, 0.018) * gauss(ny + 0.206, 0.016) * front);
+    cTmp.multiplyScalar(1 - 0.14 * gauss(ax - 0.36, 0.11) * gauss(ny - 0.105, 0.08) * front);
+    cTmp.lerp(cStubble, 0.06 * sstep(-0.48, -0.86, ny) * sstep(-0.12, 0.5, nz));
+    colors[i * 3] = cTmp.r;
+    colors[i * 3 + 1] = cTmp.g;
+    colors[i * 3 + 2] = cTmp.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// capelli: calotta aderente su tutta la testa con attaccatura naturale
+// (fronte, tempie, sopra le orecchie, nuca), basette, riga laterale e ciuffo
+function hairGeometry() {
+  const geo = new THREE.SphereGeometry(1, 180, 120);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  const partAz = 0.5; // riga laterale
+  // profilo dell'attaccatura: angolo azimutale → elevazione del bordo capelli
+  const HL = [
+    [0, 0.52], [0.38, 0.52], [0.7, 0.57], [1.05, 0.26], [1.32, 0.38],
+    [1.9, 0.38], [2.3, 0.06], [2.8, -0.14], [Math.PI, -0.16],
+  ];
+  const hlAt = (a) => {
+    for (let i = 1; i < HL.length; i++) {
+      if (a <= HL[i][0]) {
+        const t = sstep(HL[i - 1][0], HL[i][0], a);
+        return HL[i - 1][1] + (HL[i][1] - HL[i - 1][1]) * t;
+      }
+    }
+    return HL[HL.length - 1][1];
+  };
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    const nx = v.x, ny = v.y, nz = v.z;
+    const az = Math.atan2(nx, nz);
+    const el = Math.asin(Math.max(-1, Math.min(1, ny)));
+    const a = Math.abs(az);
+    let hl = hlAt(a);
+    // basetta davanti all'orecchio
+    hl -= 0.24 * gauss(a - 1.3, 0.05);
+    let r;
+    if (el < hl) {
+      r = 0.8;
+    } else {
+      const tE = Math.min(1, (el - hl) / 0.16);
+      const edge = tE * tE * (3 - 2 * tE);
+      r = 0.8 + 0.28 * edge + 0.05 * sstep(0.5, 1.2, el);
+      // ciuffo pettinato verso il lato opposto alla riga
+      const body = sstep(0, 0.45, el - hl);
+      const side = 0.5 + 0.5 * Math.max(-1, Math.min(1, -az / 1.0));
+      const frontK = Math.max(0, Math.cos(az * 0.75));
+      r += 0.055 * body * (0.3 + 0.7 * side) * frontK * frontK;
+      // riga laterale incisa
+      r -= 0.03 * gauss(az - partAz, 0.05) * body;
+      // solchi delle ciocche pettinate
+      r += 0.006 * Math.sin(az * 30 + el * 5) * edge;
+    }
+    const forward = 0.012 * sstep(0.4, 1.1, el) * Math.max(0, Math.cos(az));
+    pos.setXYZ(i, nx * r * 0.149, ny * r * 0.197, nz * r * 0.179 + forward);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// iride, pupilla e riflesso disegnati sulla sclera (mappa sferica: davanti a u=0.25)
+function eyeCanvas() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d');
+  // sclera con ombra sulle palpebre
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, '#b9b0a6');
+  grad.addColorStop(0.22, '#ece6dd');
+  grad.addColorStop(0.55, '#f6f2eb');
+  grad.addColorStop(0.8, '#ece5db');
+  grad.addColorStop(1, '#c7beb3');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 128);
+  const cx = 64, cy = 64;
+  // iride
+  const iris = g.createRadialGradient(cx, cy, 4, cx, cy, 22);
+  iris.addColorStop(0, '#1f1008');
+  iris.addColorStop(0.3, '#4f2e15');
+  iris.addColorStop(0.62, '#6b4520');
+  iris.addColorStop(0.86, '#4c2c13');
+  iris.addColorStop(1, '#1a0d06');
+  g.fillStyle = iris;
+  g.beginPath();
+  g.arc(cx, cy, 18.5, 0, Math.PI * 2);
+  g.fill();
+  // fibre dell'iride
+  let seed = 11;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 70; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r0 = 8 + rnd() * 2.5, r1 = 13.5 + rnd() * 4;
+    g.strokeStyle = rnd() > 0.5 ? 'rgba(166,118,66,0.35)' : 'rgba(30,15,8,0.35)';
+    g.lineWidth = 0.8;
+    g.beginPath();
+    g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    g.stroke();
+  }
+  // anello limbale e pupilla
+  g.strokeStyle = 'rgba(14,7,4,0.9)';
+  g.lineWidth = 2.2;
+  g.beginPath();
+  g.arc(cx, cy, 18, 0, Math.PI * 2);
+  g.stroke();
+  g.fillStyle = '#060403';
+  g.beginPath();
+  g.arc(cx, cy, 7.8, 0, Math.PI * 2);
+  g.fill();
+  // riflessi
+  g.fillStyle = 'rgba(255,255,255,0.95)';
+  g.beginPath();
+  g.arc(cx - 7, cy - 7, 4, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.5)';
+  g.beginPath();
+  g.arc(cx + 6, cy + 6, 2.2, 0, Math.PI * 2);
+  g.fill();
+  // ombra della palpebra superiore
+  const sh = g.createLinearGradient(0, 28, 0, 58);
+  sh.addColorStop(0, 'rgba(60,35,25,0.35)');
+  sh.addColorStop(1, 'rgba(60,35,25,0)');
+  g.fillStyle = sh;
+  g.fillRect(36, 28, 56, 30);
+  return c;
+}
+
+// texture: pelle con micro-variazioni (pori e macchie morbide)
+function skinCanvas() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const img = g.createImageData(256, 256);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = 238 + Math.round((rnd() - 0.5) * 14);
+    d[i] = v;
+    d[i + 1] = v - 3;
+    d[i + 2] = v - 6;
+    d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * 256, y = rnd() * 256, r = 6 + rnd() * 22;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, rnd() > 0.5 ? 'rgba(190,140,115,0.10)' : 'rgba(255,235,220,0.08)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  return c;
+}
+
+// texture: tessuto (trama diagonale per la lana, rigata per il cotone)
+function weaveCanvas({ step = 4, diagonal = true, dark = 'rgba(20,4,8,0.30)', light = 'rgba(255,255,255,0.08)' } = {}) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#f4f4f4';
+  g.fillRect(0, 0, 128, 128);
+  g.lineWidth = 1;
+  if (diagonal) {
+    for (let i = -128; i < 256; i += step) {
+      g.strokeStyle = (Math.floor(i / step) & 1) ? dark : light;
+      g.beginPath();
+      g.moveTo(i, 0);
+      g.lineTo(i + 128, 128);
+      g.stroke();
+    }
+  } else {
+    for (let y = 0; y < 128; y += step) {
+      g.strokeStyle = (Math.floor(y / step) & 1) ? dark : light;
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(128, y);
+      g.stroke();
+    }
+    for (let x = 0; x < 128; x += step * 2) {
+      g.strokeStyle = dark;
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, 128);
+      g.stroke();
+    }
+  }
+  return c;
+}
+
+// texture: capelli con ciocche chiare e scure
+function hairCanvas() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1e140e';
+  g.fillRect(0, 0, 256, 256);
+  let seed = 23;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * 256, y0 = rnd() * 256, len = 40 + rnd() * 160;
+    g.strokeStyle = rnd() > 0.5
+      ? `rgba(58,40,27,${0.08 + rnd() * 0.14})`
+      : `rgba(6,4,2,${0.10 + rnd() * 0.2})`;
+    g.lineWidth = 0.5 + rnd() * 1.0;
+    g.beginPath();
+    g.moveTo(x, y0);
+    g.bezierCurveTo(
+      x + (rnd() - 0.5) * 10, y0 + len * 0.35,
+      x + (rnd() - 0.5) * 14, y0 + len * 0.7,
+      x + (rnd() - 0.5) * 8, y0 + len,
+    );
+    g.stroke();
+  }
+  return c;
+}
+
+// tubo con raggio che si assottiglia (sopracciglia, ciglia, pieghe)
+function taperedTubeGeometry(curve, r0, r1, tubular = 22, radial = 6) {
+  const frames = curve.computeFrenetFrames(tubular, false);
+  const positions = [];
+  const normals = [];
+  const indices = [];
+  for (let i = 0; i <= tubular; i++) {
+    const t = i / tubular;
+    const p = curve.getPointAt(t);
+    const N = frames.normals[i];
+    const B = frames.binormals[i];
+    const rad = r0 + (r1 - r0) * t;
+    for (let j = 0; j <= radial; j++) {
+      const ang = (j / radial) * Math.PI * 2;
+      const sin = Math.sin(ang), cos = -Math.cos(ang);
+      const nx = cos * N.x + sin * B.x;
+      const ny = cos * N.y + sin * B.y;
+      const nz = cos * N.z + sin * B.z;
+      positions.push(p.x + rad * nx, p.y + rad * ny, p.z + rad * nz);
+      normals.push(nx, ny, nz);
+    }
+  }
+  for (let i = 1; i <= tubular; i++) {
+    for (let j = 1; j <= radial; j++) {
+      const a = (radial + 1) * (i - 1) + (j - 1);
+      const b = (radial + 1) * i + (j - 1);
+      const c = (radial + 1) * i + j;
+      const d = (radial + 1) * (i - 1) + j;
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// bavero del gilet: striscia adagiata sulla curva del petto lungo lo scollo a V
+function lapelGeometry(sx) {
+  const steps = 16;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const yTop = 1.497, yBot = 1.262;
+  const xTop = 0.086, xBot = 0.018;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const y = yTop + (yBot - yTop) * t;
+    const xEdge = sx * (xTop + (xBot - xTop) * t);
+    const w = 0.05 * (1 - 0.5 * t);
+    const xOut = xEdge + sx * w;
+    positions.push(xEdge, y, torsoFrontZ(y, xEdge) + 0.009);
+    positions.push(xOut, y, torsoFrontZ(y, xOut) + 0.009);
+    uvs.push(0, t, 1, t);
+  }
+  for (let i = 0; i < steps; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    if (sx > 0) indices.push(a, c, b, b, c, d);
+    else indices.push(a, b, c, b, d, c);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}

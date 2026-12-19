@@ -18,18 +18,62 @@ import { signLaunch, verifyLaunch } from './auth/launch.js';
 import { GAME_DEFS, catalog, hasGame } from './games/index.js';
 import { VIRTUAL, VIRTUAL_RTP, isWinner, validStake, virtualPublicConfig } from './virtual/math.js';
 import { VirtualService } from './virtual/service.js';
+import { CASINO_GAMES, CASINO_RTP, CasinoService, casinoPublicConfig, isCasino } from './casino/index.js';
 
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 
+// ── Header di sicurezza ──────────────────────────────────────────────────────
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'");
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// ── Rate limiting in memoria (per IP) ────────────────────────────────────────
+const rateBuckets = new Map();
+function rateLimit({ windowMs, max, keyFn }) {
+  return (req, res, next) => {
+    const key = keyFn ? keyFn(req) : (req.ip || req.socket?.remoteAddress || 'unknown');
+    const now = Date.now();
+    let b = rateBuckets.get(key);
+    if (!b || now - b.start > windowMs) { b = { start: now, count: 0 }; rateBuckets.set(key, b); }
+    b.count += 1;
+    if (b.count > max) {
+      res.status(429).json({ error: 'Troppe richieste: riprova più tardi', code: 'RATE_LIMITED' });
+      return;
+    }
+    next();
+  };
+}
+// Pulizia periodica per evitare leak di memoria.
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, b] of rateBuckets) if (now - b.start > 10 * 60_000) rateBuckets.delete(k);
+}, 60_000).unref();
+
+const rlSpin = rateLimit({ windowMs: 60_000, max: 120 });
+const rlSession = rateLimit({ windowMs: 60_000, max: 30 });
+const rlTopup = rateLimit({ windowMs: 60_000, max: 10 });
+
 /** Configurazioni pubbliche, una per gioco, calcolate una volta all'avvio. */
 const CONFIGS = new Map();
 for (const def of GAME_DEFS) CONFIGS.set(def.id, gameConfig(def.id));
 CONFIGS.set('vfootball', virtualPublicConfig());
+for (const g of CASINO_GAMES) CONFIGS.set(g.id, casinoPublicConfig(g.id));
 
 /** Un solo campionato virtuale per processo: tutti i client vedono la stessa partita. */
 const virtual = new VirtualService();
+
+/** Tavoli del casinò: round in corso per sessione, saldo sullo store. */
+let casino = null;
 
 const DEFAULT_GAME = GAME_DEFS[0].id;
 
@@ -97,6 +141,10 @@ app.get('/api/config/:game?', (req, res) => {
 /** Numeri di gioco per l'operatore: il client non li mostra mai. */
 app.get('/api/rtp/:game?', (req, res) => {
   const id = cleanGame(req.params.game);
+  if (isCasino(id)) {
+    res.json({ game: id, kind: 'casino', note: CASINO_RTP[id] ?? '' });
+    return;
+  }
   if (id === 'vfootball') {
     res.json({
       game: id,
@@ -112,7 +160,7 @@ app.get('/api/rtp/:game?', (req, res) => {
 });
 
 // ── Sessione (demo / integrazione diretta) ──────────────────────────────────
-app.post('/api/session', handle(async (req, res) => {
+app.post('/api/session', rlSession, handle(async (req, res) => {
   if (!config.allowDemo) {
     throw new GameError(401, 'Le sessioni demo sono disattivate: usa /api/operator/session');
   }
@@ -128,18 +176,18 @@ app.post('/api/session', handle(async (req, res) => {
   res.json(sessionPayload(state));
 }));
 
-app.get('/api/session/:id', handle(async (req, res) => {
+app.get('/api/session/:id', rlSession, handle(async (req, res) => {
   const state = await store.load(req.params.id);
   res.json(sessionPayload(state));
 }));
 
-app.post('/api/session/:id/reveal', handle(async (req, res) => {
+app.post('/api/session/:id/reveal', rlTopup, handle(async (req, res) => {
   const revealed = await store.reveal(req.params.id);
   res.json(revealed);
 }));
 
 // ── Giro ────────────────────────────────────────────────────────────────────
-app.post('/api/spin', handle(async (req, res) => {
+app.post('/api/spin', rlSpin, handle(async (req, res) => {
   const sessionId = cleanRef(req.body?.sessionId);
   if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
 
@@ -149,14 +197,16 @@ app.post('/api/spin', handle(async (req, res) => {
   }
   if (betCents < MIN_BET || betCents > MAX_BET) throw new GameError(400, 'Puntata fuori range');
 
-  const idempotencyKey = cleanKey(req.body?.idempotencyKey) || crypto.randomUUID();
+  // La chiave di idempotenza e' generata dal server: il client non puo' forzare
+  // o riutilizzare chiavi per manipolare la cache degli esiti.
+  const idempotencyKey = crypto.randomUUID();
 
   const result = await store.spin(sessionId, { betCents, idempotencyKey });
   res.json(result);
 }));
 
 // ── Demo: ricarica crediti finti ─────────────────────────────────────────────
-app.post('/api/demo/topup', handle(async (req, res) => {
+app.post('/api/demo/topup', rlTopup, handle(async (req, res) => {
   if (!config.allowDemo) throw new GameError(403, 'Disponibile solo in demo');
   const sessionId = cleanRef(req.body?.sessionId);
   const state = await store.load(sessionId);
@@ -180,8 +230,15 @@ app.post('/api/operator/session', handle(async (req, res) => {
     playerRef,
     game: cleanGame(req.body?.game),
     clientSeed: req.body?.clientSeed,
-    // In produzione: saldo letto dal wallet dello sportsbook via API.
-    startingBalanceCents: Number(req.body?.balanceCents ?? config.demoBalanceCents),
+    // Saldo iniziale della sessione: fornito dal backend dell'operatore (firmato).
+    // Validato e limitato per evitare valori fuori range.
+    startingBalanceCents: (() => {
+      const raw = req.body?.balanceCents;
+      if (raw === undefined || raw === null || raw === '') return config.demoBalanceCents;
+      const n = Number(raw);
+      if (!Number.isFinite(n) || !Number.isInteger(n) || n < 0) return config.demoBalanceCents;
+      return Math.min(n, 10_000_000);
+    })(),
   });
   // Token per aprire *questa* sessione dentro il sito dell'operatore
   // (iframe/componente): scade in 15 minuti e non ricrea nulla al reload.
@@ -200,6 +257,32 @@ app.post('/api/launch', handle(async (req, res) => {
   if (!data?.sessionId) throw new GameError(401, 'Launch token non valido o scaduto');
   const state = await store.load(data.sessionId);
   res.json(sessionPayload(state));
+}));
+
+// ── Giochi da tavolo del casinò ─────────────────────────────────────────────
+app.get('/api/casino/:game/state', handle(async (req, res) => {
+  const game = cleanGame(req.params.game);
+  if (!isCasino(game)) throw new GameError(404, 'Gioco non trovato');
+  const sessionId = cleanRef(req.query.sessionId);
+  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
+  res.json(await casino.state(sessionId, game));
+}));
+
+app.post('/api/casino/:game/start', rlSpin, handle(async (req, res) => {
+  const game = cleanGame(req.params.game);
+  if (!isCasino(game)) throw new GameError(404, 'Gioco non trovato');
+  const sessionId = cleanRef(req.body?.sessionId);
+  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
+  const { betCents, bets } = req.body ?? {};
+  res.json(await casino.start(sessionId, game, { betCents, bets }));
+}));
+
+app.post('/api/casino/:game/action', rlSpin, handle(async (req, res) => {
+  const game = cleanGame(req.params.game);
+  if (!isCasino(game)) throw new GameError(404, 'Gioco non trovato');
+  const sessionId = cleanRef(req.body?.sessionId);
+  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
+  res.json(await casino.action(sessionId, game, { action: req.body?.action }));
 }));
 
 // ── Virtual football ────────────────────────────────────────────────────────
@@ -269,7 +352,7 @@ app.get('/api/virtual/state', handle(async (req, res) => {
   res.json({ ...state, bets, lastBets, balanceCents });
 }));
 
-app.post('/api/virtual/bet', handle(async (req, res) => {
+app.post('/api/virtual/bet', rlSpin, handle(async (req, res) => {
   const sessionId = cleanRef(req.body?.sessionId);
   if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
 
@@ -318,6 +401,12 @@ app.post('/api/virtual/bet', handle(async (req, res) => {
   res.json({ bet: betView(bet), balanceCents, roundId: round.id });
 }));
 
+// ── No indexing: sito scolastico, non commerciale ────────────────────────────
+app.use((req, res, next) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet');
+  next();
+});
+
 // ── Static (build Vite) ─────────────────────────────────────────────────────
 const dist = path.join(process.cwd(), 'dist');
 if (fs.existsSync(dist)) {
@@ -342,6 +431,10 @@ app.use((err, req, res, next) => {
 
 const server = await (async () => {
   store = await initStore();
+  casino = new CasinoService(store);
+  if (!config.allowDemo && !config.operatorSecret) {
+    console.warn('[security] ATTENZIONE: ALLOW_DEMO=false ma OPERATOR_SECRET non impostato: nessuna sessione creabile.');
+  }
   const listener = app.listen(config.port, () => {
     const { port } = listener.address();
     console.log(`[slots] http://localhost:${port}  (${catalog().map((d) => d.id).join(', ')})`);

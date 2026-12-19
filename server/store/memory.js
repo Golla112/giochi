@@ -34,6 +34,7 @@ export class MemoryStore {
         currency: 'EUR',
         totalBetCents: 0,
         totalWinCents: 0,
+        casinoPlayed: new Set(),
       };
       this.players.set(playerRef, p);
     }
@@ -214,6 +215,43 @@ export class MemoryStore {
     bet.winCents = winCents;
     if (winCents > 0 && player) player.balanceCents += winCents;
     return { bet, balanceCents: player?.balanceCents ?? 0 };
+  }
+
+  // ── giochi da tavolo (blackjack, baccarat, roulette, sette e mezzo) ────
+  async casinoDebit(sessionId, cents) {
+    const session = this.sessions.get(sessionId);
+    if (!session) throw httpError(404, 'Sessione non trovata');
+    const player = [...this.players.values()].find((p) => p.id === session.playerId);
+    if (!player) throw httpError(404, 'Giocatore non trovato');
+    if (cents > player.balanceCents) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
+    player.balanceCents -= cents;
+    session.totalBetCents += cents;
+    player.totalBetCents = (player.totalBetCents ?? 0) + cents;
+    return player.balanceCents;
+  }
+
+  async casinoCredit(sessionId, cents) {
+    const session = this.sessions.get(sessionId);
+    if (!session) throw httpError(404, 'Sessione non trovata');
+    const player = [...this.players.values()].find((p) => p.id === session.playerId);
+    if (!player) throw httpError(404, 'Giocatore non trovato');
+    if (cents > 0) {
+      player.balanceCents += cents;
+      session.totalWinCents += cents;
+      player.totalWinCents = (player.totalWinCents ?? 0) + cents;
+    }
+    return player.balanceCents;
+  }
+
+  async casinoFirstPlay(sessionId, game) {
+    const session = this.sessions.get(sessionId);
+    if (!session) throw httpError(404, 'Sessione non trovata');
+    const player = [...this.players.values()].find((p) => p.id === session.playerId);
+    if (!player) throw httpError(404, 'Giocatore non trovato');
+    if (!player.casinoPlayed) player.casinoPlayed = new Set();
+    const first = !player.casinoPlayed.has(game);
+    if (first) player.casinoPlayed.add(game);
+    return first;
   }
 
   async topUp(playerId, balanceCents) {

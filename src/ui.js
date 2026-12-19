@@ -24,6 +24,14 @@ export function drawPanel(g, {
   return g;
 }
 
+const lighten = (hex, amt) => {
+  const r = (hex >> 16) & 255;
+  const g = (hex >> 8) & 255;
+  const b = hex & 255;
+  const f = (v) => Math.min(255, Math.round(v + (255 - v) * amt));
+  return (f(r) << 16) | (f(g) << 8) | f(b);
+};
+
 export class Button extends Container {
   constructor({
     width = 160,
@@ -35,6 +43,8 @@ export class Button extends Container {
     stroke = COLORS.panelEdge,
     textColor = COLORS.text,
     fontSize = 28,
+    weight = '700',
+    subColor = COLORS.textDim,
     onPress = null,
     circular = false,
     bevel = false,
@@ -42,7 +52,7 @@ export class Button extends Container {
     super();
     this._w = width;
     this._h = height;
-    this._opts = { radius, fill, stroke, textColor, circular, bevel, fillHover: COLORS.panelEdge };
+    this._opts = { radius, fill, stroke, textColor, circular, bevel, weight, subColor, fillHover: COLORS.panelEdge };
     this.enabled = true;
     this._hover = false;
 
@@ -54,7 +64,7 @@ export class Button extends Container {
       style: {
         fontFamily: FONT.ui,
         fontSize,
-        fontWeight: '700',
+        fontWeight: weight,
         fill: textColor,
         letterSpacing: 0.5,
         align: 'center',
@@ -67,7 +77,7 @@ export class Button extends Container {
     if (sub) {
       this.subText = new Text({
         text: sub,
-        style: { fontFamily: FONT.ui, fontSize: 15, fill: COLORS.textDim, align: 'center' },
+        style: { fontFamily: FONT.ui, fontSize: 15, fontWeight: '600', fill: subColor, align: 'center' },
       });
       this.subText.anchor.set(0.5);
       this.subText.position.set(width / 2, height / 2 + 16);
@@ -98,7 +108,7 @@ export class Button extends Container {
     const g = this.bg;
     g.clear();
 
-    const base = this.enabled ? fill : 0x14101f;
+    const base = this.enabled ? (this._hover ? lighten(fill, 0.14) : fill) : 0x14101f;
     const edge = this.enabled ? (this._hover ? COLORS.gold : stroke) : 0x2a2340;
 
     if (circular) {
@@ -118,10 +128,16 @@ export class Button extends Container {
       }
       g.roundRect(0, 0, w, h, radius).stroke({ width: 2, color: edge, alpha: this.enabled ? 0.9 : 0.45 });
       g.roundRect(3, 3, w - 6, h - 6, Math.max(2, radius - 3))
-        .stroke({ width: 1, color: 0xffffff, alpha: this.enabled ? 0.08 : 0.02 });
+        .stroke({ width: 1, color: 0xffffff, alpha: this.enabled ? 0.12 : 0.02 });
+      // riflesso lucido in alto, come un gettone da casinò
+      if (this.enabled) {
+        g.roundRect(radius, 5, w - radius * 2, Math.max(6, h * 0.3), Math.max(4, radius - 6))
+          .fill({ color: 0xffffff, alpha: this._hover ? 0.16 : 0.1 });
+      }
     }
 
     this.label.style.fill = this.enabled ? textColor : 0x5b5470;
+    if (this.subText) this.subText.style.fill = this.enabled ? this._opts.subColor : 0x453e58;
   }
 
   setEnabled(value) {

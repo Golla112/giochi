@@ -73,7 +73,7 @@ export function paytableHtml({ cfg, state, atlas, theme }) {
   <p class="note">Ogni esito è generato con HMAC-SHA256(server seed, client seed:nonce) prima che tu prema il pulsante. Rivelando il seed puoi ricostruire ogni giro con <code>node tools/verify.js --game ${cfg.id}</code>.</p>
   <div class="actions">
     <button class="ghost" id="reveal-seed">Rivela server seed</button>
-    <button class="ghost" id="topup">Ricarica demo (+${euro(10000)})</button>
+    <button class="ghost" id="topup">Ricarica (+${euro(10000)})</button>
   </div>
   <div id="reveal-out" class="reveal"></div>
   <p class="note tiny">Gioco dimostrativo: nessun denaro reale.</p>
