@@ -12,7 +12,7 @@ import { Container, Graphics, Rectangle } from 'pixi.js';
 
 import { STAGE, money } from './config.js';
 import { CASINO_BOX as BOX, layout } from './layout.js';
-import { Button, makeText } from './ui.js';
+import { Button, ChipButton, makeText } from './ui.js';
 import { audio } from './audio.js';
 import { api } from './api.js';
 import { bridge } from './bridge.js';
@@ -112,6 +112,10 @@ export class CasinoGame {
     this.bet = this.cfg.defaultBet ?? 200;
     this.minBet = this.cfg.minBetCents ?? 50;
     this.maxTotal = this.cfg.maxTotalCents ?? 5000;
+    // Fiches selezionate per i tavoli a carte: si sommano fino alla puntata totale.
+    this.chipStack = this.game === 'blackjack' || this.game === 'setteemezzo'
+      ? [this.bet]
+      : [];
 
     this.time = 0;
     this.gen = 0;
@@ -194,12 +198,26 @@ export class CasinoGame {
     if (wide) {
       // Desktop: pannello comandi a destra, tavolo 3D a sinistra.
       bg.rect(layout.panelX, 0, layout.panelW, STAGE.h).fill({ color: 0x0e0a17 });
-      bg.rect(layout.panelX, 0, 2, STAGE.h).fill({ color: C.gold, alpha: 0.4 });
+      // Sfondo del pannello: fasce morbide per dare profondità.
+      bg.rect(layout.panelX, 0, layout.panelW, 200).fill({ color: 0x171022, alpha: 0.85 });
+      bg.rect(layout.panelX, 200, layout.panelW, 280).fill({ color: 0x120d1c, alpha: 0.6 });
+      bg.rect(layout.panelX, 0, 2, STAGE.h).fill({ color: C.gold, alpha: 0.45 });
+      bg.rect(layout.panelX + 2, 0, 1, STAGE.h).fill({ color: 0x000000, alpha: 0.5 });
       bg.rect(0, 0, layout.panelX, 84).fill({ color: 0x130e1e, alpha: 0.92 });
       bg.rect(0, 0, layout.panelX, 30).fill({ color: 0xffffff, alpha: 0.025 });
       bg.rect(0, 82, layout.panelX, 2).fill({ color: C.gold, alpha: 0.5 });
       bg.rect(0, 84, layout.panelX, 1).fill({ color: 0x000000, alpha: 0.5 });
       bg.rect(layout.panelX + 12, 84, layout.panelW - 24, 2).fill({ color: C.gold, alpha: 0.22 });
+      // Cornice interna del pannello
+      bg.roundRect(layout.panelX + 10, 94, layout.panelW - 20, STAGE.h - 104, 24)
+        .fill({ color: 0x130e1c, alpha: 0.55 })
+        .stroke({ width: 1, color: 0x8a6a2c, alpha: 0.28 });
+      // Scheda del messaggio di stato (info + dettaglio)
+      bg.roundRect(layout.panelX + 22, 106, layout.panelW - 44, 94, 18)
+        .fill({ color: 0x1c142a, alpha: 0.95 })
+        .stroke({ width: 1.5, color: 0x6e5530, alpha: 0.55 });
+      bg.roundRect(layout.panelX + 26, 110, layout.panelW - 52, 28, 14)
+        .fill({ color: 0xffffff, alpha: 0.035 });
     } else {
       bg.rect(0, 0, STAGE.w, BOX.view.y).fill({ color: C.bg });
       bg.rect(0, BOX.view.y + BOX.view.h, STAGE.w, STAGE.h - BOX.view.y - BOX.view.h).fill({ color: C.bg });
@@ -210,6 +228,10 @@ export class CasinoGame {
       bg.rect(0, 84, STAGE.w, 1).fill({ color: 0x000000, alpha: 0.5 });
     }
     this.app.stage.addChild(bg);
+
+    // Elementi grafici del pannello ridisegnati a ogni render (tray delle fiches).
+    this.panelDecor = new Graphics();
+    this.app.stage.addChild(this.panelDecor);
 
     this.backButton = new Button({
       width: BOX.back.s, height: BOX.back.s, radius: 16, label: '‹', fontSize: 30,
@@ -379,37 +401,140 @@ export class CasinoGame {
     this.app.stage.addChild(this.historyRow);
 
     this.chipsY = {
-      blackjack: 990, setteemezzo: 990, baccarat: 1090, roulette: 1196,
-    }[this.game] ?? 990;
+      blackjack: 978, setteemezzo: 978, baccarat: 1088, roulette: 1180,
+    }[this.game] ?? 978;
 
+    const cardsTable = this.game === 'blackjack' || this.game === 'setteemezzo';
     const n = this.betOptions.length;
-    const gap = 8;
-    const w = Math.floor((688 - gap * (n - 1)) / n);
+    const gap = 6;
+    // Fiches circolari a sinistra, riquadro puntata a destra.
+    const infoW = 196;
+    const chipsW = 688 - infoW - 14;
+    const chipW = Math.max(40, Math.min(56, Math.floor((chipsW - gap * Math.max(0, n - 1)) / Math.max(1, n))));
+    const rowW = n * chipW + Math.max(0, n - 1) * gap;
+    const rowX = 16 + Math.max(0, Math.floor((chipsW - rowW) / 2));
     this.chipBtns = this.betOptions.map((value, i) => {
-      const btn = new Button({
-        width: w, height: 54, radius: 16, label: chipLabel(value), fontSize: 17, weight: '800',
-        fill: 0x241b32, stroke: 0x51416a, textColor: C.text, bevel: true,
+      const btn = new ChipButton({
+        width: chipW,
+        height: 66,
+        value,
+        label: chipLabel(value).replace(' €', ''),
+        color: CHIP_COLORS[value] ?? C.gold,
+        selected: cardsTable ? this.chipStack.includes(value) : value === this.bet,
         onPress: () => {
-          audio.play('click');
-          this.bet = value;
+          if (this.busy) return;
+          if (cardsTable) {
+            const total = this.#chipTotal();
+            if (total + value > this.maxTotal) {
+              this.#warn(`Puntata totale massima ${money(this.maxTotal)}`);
+              audio.play('stop');
+              return;
+            }
+            if (total + value > this.balance) {
+              this.#warn('Saldo insufficiente');
+              audio.play('stop');
+              return;
+            }
+            // Accumula la fiche: ogni clic somma il valore alla puntata.
+            this.chipStack.push(value);
+            this.bet = total + value;
+            audio.play('coin');
+          } else {
+            audio.play('click');
+            this.bet = value;
+          }
           this.#render();
         },
       });
-      btn.position.set(16 + i * (w + gap), this.chipsY);
+      btn.position.set(rowX + i * (chipW + gap), this.chipsY);
       this.chipsRow.addChild(btn);
       return { value, btn };
     });
+
+    // Riquadro a destra delle fiches: totale accumulato / fiche scelta.
+    const infoX = 16 + chipsW + 14;
+    this.chipsInfoBg = new Graphics();
+    this.chipsRow.addChild(this.chipsInfoBg);
+    this.chipsInfoTitle = makeText('', { size: 10, fill: C.dim, weight: '800', letterSpacing: 1.2, shadow: false });
+    this.chipsInfoTitle.anchor.set(0, 0.5);
+    this.chipsInfoTitle.position.set(infoX + 14, this.chipsY + 18);
+    this.chipsRow.addChild(this.chipsInfoTitle);
+    this.chipsInfoValue = makeText('', { size: 20, fill: 0xffe9b0, weight: '800', shadow: false });
+    this.chipsInfoValue.anchor.set(0, 0.5);
+    this.chipsInfoValue.position.set(infoX + 14, this.chipsY + 44);
+    this.chipsRow.addChild(this.chipsInfoValue);
+
+    this.clearChipBtn = new Button({
+      width: 66, height: 26, radius: 9, label: 'AZZERA', fontSize: 9, weight: '800',
+      fill: 0x2a2038, stroke: 0x51416a, textColor: C.dim, bevel: false,
+      onPress: () => {
+        if (this.busy) return;
+        this.chipStack = [];
+        this.bet = 0;
+        audio.play('click');
+        this.#render();
+      },
+    });
+    this.clearChipBtn.position.set(infoX + infoW - 76, this.chipsY + 8);
+    this.clearChipBtn.visible = cardsTable;
+    this.chipsRow.addChild(this.clearChipBtn);
+
+    if (wide) {
+      this.chipsCaption = makeText('FICHES', { size: 10, fill: C.dimSoft, weight: '800', letterSpacing: 1.6, shadow: false });
+      this.chipsCaption.anchor.set(0, 0.5);
+      this.app.stage.addChild(this.chipsCaption);
+    }
+  }
+
+  /** Cornice del vassoio fiches e del pannello comandi (solo layout largo). */
+  #drawPanelDecor() {
+    if (!this.panelDecor) return;
+    this.panelDecor.clear();
+    if (!layout.wide) return;
+    const s = layout.deckScale;
+    const px = layout.panelX;
+    const pw = layout.panelW;
+    const trayY = layout.deckY + (this.chipsY - 14) * s;
+    const trayH = 90 * s;
+    this.panelDecor
+      .roundRect(px + 12, trayY, pw - 24, trayH, 16)
+      .fill({ color: 0x1b1428, alpha: 0.95 })
+      .stroke({ width: 1.2, color: 0x6e5530, alpha: 0.5 });
+    this.panelDecor
+      .roundRect(px + 16, trayY + 3, pw - 32, trayH * 0.32, 12)
+      .fill({ color: 0xffffff, alpha: 0.035 });
+    if (this.chipsCaption) {
+      this.chipsCaption.position.set(px + 24, trayY - 9);
+    }
+  }
+
+  #chipTotal() {
+    return this.chipStack.reduce((s, v) => s + v, 0);
   }
 
   #paintChips() {
+    const cardsTable = this.game === 'blackjack' || this.game === 'setteemezzo';
     for (const { value, btn } of this.chipBtns) {
-      const on = value === this.bet;
-      btn._opts.fill = on ? 0x5a3f12 : 0x241b32;
-      btn._opts.stroke = on ? 0xffd979 : 0x51416a;
-      btn._opts.textColor = on ? 0xfff1c4 : C.text;
-      btn.label.style.fill = on ? 0xfff1c4 : C.text;
-      btn.scale.set(on ? 1.03 : 1);
-      btn.redraw();
+      const on = cardsTable ? this.chipStack.includes(value) : value === this.bet;
+      btn.setSelected(on);
+    }
+    if (!this.chipsInfoBg) return;
+    const infoX = 16 + (688 - 196 - 14) + 14;
+    this.chipsInfoBg.clear()
+      .roundRect(infoX, this.chipsY - 2, 196, 70, 16)
+      .fill({ color: 0x1e162b, alpha: 0.95 })
+      .stroke({ width: 1.5, color: 0x6e5530, alpha: 0.65 });
+    this.chipsInfoBg.roundRect(infoX + 4, this.chipsY + 2, 188, 22, 12)
+      .fill({ color: 0xffffff, alpha: 0.04 });
+    if (cardsTable) {
+      this.chipsInfoTitle.text = this.chipStack.length ? 'PUNTATA TOTALE' : 'NESSUNA FICHE';
+      this.chipsInfoValue.text = money(this.#chipTotal());
+      this.clearChipBtn.visible = true;
+      this.clearChipBtn.setEnabled(this.chipStack.length > 0 && !this.busy);
+    } else {
+      this.chipsInfoTitle.text = 'FICHE SELEZIONATA';
+      this.chipsInfoValue.text = money(this.bet);
+      this.clearChipBtn.visible = false;
     }
   }
 
@@ -525,8 +650,13 @@ export class CasinoGame {
   async #start(payload) {
     if (this.busy) return;
     if (this.game === 'blackjack' || this.game === 'setteemezzo') {
+      if (this.bet < this.minBet) {
+        this.#warn(`Scegli almeno una fiche da ${money(this.minBet)}`);
+        audio.play('stop');
+        return;
+      }
       if (this.bet > this.balance) {
-        this.#warn('Saldo insufficiente: ricarica o scegli un gettone più basso');
+        this.#warn('Saldo insufficiente: ricarica o scegli una fiche più bassa');
         audio.play('stop');
         return;
       }
@@ -872,6 +1002,7 @@ export class CasinoGame {
     if (this.dead) return;
     if (this.balanceText) this.balanceText.text = money(this.balance);
     this.#paintChips();
+    this.#drawPanelDecor();
     this.#renderInfo();
     this.#renderBanner();
     this.#renderHistory();
@@ -1055,17 +1186,27 @@ export class CasinoGame {
     const res = this.#resultFor(r);
     if (!res) { this.banner.visible = false; return; }
 
-    const w = this.bannerText.width + 72;
+    // Prima il testo, poi la larghezza del riquadro (prima si misurava il
+    // testo vecchio e il banner restava stretto, con la scritta fuori).
+    const maxW = (layout.wide ? layout.panelX : STAGE.w) - 48;
+    this.bannerText.text = res.text;
+    this.bannerText.style.fontSize = 26;
+    this.bannerText.style.fill = res.tone === 'win' ? 0xffe9b0 : res.tone === 'push' ? C.text : 0xffd6d6;
+    if (this.bannerText.width + 72 > maxW) {
+      const k = Math.max(0.55, (maxW - 72) / Math.max(1, this.bannerText.width));
+      this.bannerText.style.fontSize = Math.max(15, Math.floor(26 * k));
+    }
+    const h = 72;
+    const w = Math.min(maxW, Math.max(260, this.bannerText.width + 72));
     const edge = res.tone === 'win' ? C.gold : res.tone === 'push' ? C.dim : C.red;
     const fill = res.tone === 'win' ? 0x3a2a0c : res.tone === 'push' ? 0x241e30 : 0x3a1216;
     this.bannerBg.clear()
-      .roundRect(-w / 2, 0, w, 76, 20)
-      .fill({ color: 0x08060d, alpha: 0.9 })
+      .roundRect(-w / 2, 0, w, h, 20)
+      .fill({ color: 0x08060d, alpha: 0.92 })
       .stroke({ width: 2, color: edge, alpha: 0.95 });
-    this.bannerBg.roundRect(-w / 2 + 5, 5, w - 10, 66, 16).fill({ color: fill, alpha: 0.9 });
-    this.bannerBg.roundRect(-w / 2 + 5, 5, w - 10, 26, 16).fill({ color: 0xffffff, alpha: 0.06 });
-    this.bannerText.text = res.text;
-    this.bannerText.style.fill = res.tone === 'win' ? 0xffe9b0 : res.tone === 'push' ? C.text : 0xffd6d6;
+    this.bannerBg.roundRect(-w / 2 + 5, 5, w - 10, h - 10, 16).fill({ color: fill, alpha: 0.92 });
+    this.bannerBg.roundRect(-w / 2 + 5, 5, w - 10, 24, 16).fill({ color: 0xffffff, alpha: 0.06 });
+    this.bannerText.position.set(0, h / 2);
   }
 
   /* ── comandi ─────────────────────────────────────────────────────────── */
@@ -1090,9 +1231,11 @@ export class CasinoGame {
     const r = this.round;
     if (!r) {
       if (this.balance < this.minBet) { this.#reloadRow(990); return; }
+      const ready = this.bet >= this.minBet && this.bet <= this.balance;
       this.#mkBtn({
-        x: 16, y: 1080, w: 688, h: 84, label: 'DISTRIBUISCI', sub: `Puntata ${money(this.bet)}`,
-        fontSize: 24, tone: 'primary',
+        x: 16, y: 1080, w: 688, h: 84, label: 'DISTRIBUISCI',
+        sub: ready ? `Puntata ${money(this.bet)}` : (this.bet < this.minBet ? 'Aggiungi le fiches per puntare' : `Saldo insufficiente · ${money(this.bet)}`),
+        fontSize: 24, tone: 'primary', enabled: ready,
         onPress: () => this.#start({}),
       });
       return;
@@ -1146,9 +1289,11 @@ export class CasinoGame {
     }
 
     if (this.balance < this.minBet) { this.#reloadRow(1000); return; }
+    const readyNext = this.bet >= this.minBet && this.bet <= this.balance;
     this.#mkBtn({
-      x: 16, y: 1080, w: 688, h: 84, label: 'NUOVA MANO', sub: `Puntata ${money(this.bet)}`,
-      fontSize: 24, tone: 'primary', onPress: () => this.#reset(),
+      x: 16, y: 1080, w: 688, h: 84, label: 'NUOVA MANO',
+      sub: readyNext ? `Puntata ${money(this.bet)}` : 'Aggiungi le fiches per puntare',
+      fontSize: 24, tone: 'primary', enabled: readyNext, onPress: () => this.#reset(),
     });
   }
 

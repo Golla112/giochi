@@ -153,6 +153,122 @@ export class Button extends Container {
   }
 }
 
+/**
+ * Fiche da casinò cliccabile: cerchio colorato con valore, simbolo € sopra e
+ * stato selezionato (bordo oro). Usata nella barra puntate del casinò.
+ */
+export class ChipButton extends Container {
+  constructor({
+    width = 56,
+    height = 66,
+    value = 1,
+    label = '',
+    color = 0x2f6fd0,
+    selected = false,
+    onPress = null,
+  } = {}) {
+    super();
+    this._w = width;
+    this._h = height;
+    this._color = color;
+    this._selected = selected;
+    this._hover = false;
+    this._value = value;
+    this.enabled = true;
+
+    this.bg = new Graphics();
+    this.addChild(this.bg);
+
+    const cx = width / 2;
+    const cy = height - width / 2;
+
+    this.euro = new Text({
+      text: '€',
+      style: {
+        fontFamily: FONT.ui,
+        fontSize: 12,
+        fontWeight: '900',
+        fill: COLORS.goldLight,
+        align: 'center',
+      },
+    });
+    this.euro.anchor.set(0.5);
+    this.euro.position.set(cx, 8);
+    this.addChild(this.euro);
+
+    this.label = new Text({
+      text: label,
+      style: {
+        fontFamily: FONT.ui,
+        fontSize: label.length > 3 ? 11 : 14,
+        fontWeight: '900',
+        fill: 0xffffff,
+        align: 'center',
+        dropShadow: { color: 0x000000, alpha: 0.65, blur: 3, distance: 1, angle: Math.PI / 2 },
+      },
+    });
+    this.label.anchor.set(0.5);
+    this.label.position.set(cx, cy);
+    this.addChild(this.label);
+
+    this.eventMode = 'static';
+    this.cursor = 'pointer';
+    this.hitArea = new Rectangle(0, 0, width, height);
+
+    this.on('pointerover', () => { this._hover = true; this.redraw(); });
+    this.on('pointerout', () => { this._hover = false; this.redraw(); });
+    this.on('pointerdown', () => { if (this.enabled) this.scale.set(0.95); });
+    this.on('pointerup', () => { this.scale.set(1); });
+    this.on('pointerupoutside', () => { this.scale.set(1); });
+    this.on('pointertap', () => {
+      if (!this.enabled) return;
+      onPress?.();
+    });
+
+    this.redraw();
+  }
+
+  redraw() {
+    const g = this.bg;
+    g.clear();
+    const cx = this._w / 2;
+    const cy = this._h - this._w / 2;
+    const r = this._w / 2 - 3;
+    const base = lighten(this._color, this._hover ? 0.18 : 0);
+    const edge = this._selected ? COLORS.goldLight : this._hover ? COLORS.gold : lighten(this._color, 0.35);
+
+    // Ombra sotto la fiche
+    g.circle(cx, cy + 2, r + 2).fill({ color: 0x000000, alpha: 0.45 });
+    // Bordo esterno (anello)
+    g.circle(cx, cy, r).fill({ color: edge });
+    // Corpo della fiche
+    g.circle(cx, cy, r - 4).fill({ color: base });
+    // Tacche bianche sul bordo
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const x = cx + Math.cos(a) * (r - 2);
+      const y = cy + Math.sin(a) * (r - 2);
+      g.rect(x - 2.2, y - 2.2, 4.4, 4.4).fill({ color: 0xffffff, alpha: 0.85 });
+    }
+    // Cerchio interno
+    g.circle(cx, cy, r - 9).fill({ color: 0x000000, alpha: 0.18 });
+    g.circle(cx, cy, r - 9).stroke({ width: 1.5, color: 0xffffff, alpha: 0.35 });
+    // Lucido in alto
+    g.ellipse(cx, cy - r * 0.45, r * 0.55, r * 0.22).fill({ color: 0xffffff, alpha: 0.18 });
+    // Evidenzia la fiche attiva
+    if (this._selected) {
+      g.circle(cx, cy, r + 2.5).stroke({ width: 2.5, color: COLORS.goldLight, alpha: 0.95 });
+    }
+    this.euro.style.fill = this._selected ? COLORS.goldLight : COLORS.textDim;
+  }
+
+  setSelected(value) {
+    if (this._selected === value) return;
+    this._selected = value;
+    this.redraw();
+  }
+}
+
 /** Testo con ombra morbida, per importi e titoli. */
 export function makeText(text, {
   size = 24, fill = COLORS.text, font = FONT.ui, weight = '700',
