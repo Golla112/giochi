@@ -213,34 +213,38 @@ export function buildSlipHtml(d) {
         <button class="cs-ico" title="Regole e limiti" data-cs="help">?</button>
       </div>
     </div>
-    <div class="cs-head">
-      <div class="cs-title-row">
-        <div class="cs-title"><span class="cs-logo">▦</span> SCHEDINA <span class="cs-badge">${count}</span></div>
-        <span class="cs-type">${esc(typeLabel)}</span>
+    <div class="cs-left">
+      <div class="cs-card">
+        <div class="cs-head">
+          <div class="cs-title-row">
+            <div class="cs-title"><span class="cs-logo">▦</span> SCHEDINA <span class="cs-badge">${count}</span></div>
+            <span class="cs-type">${esc(typeLabel)}</span>
+          </div>
+          <div class="cs-status${toneClass}">
+            <div class="cs-status-title">${esc(d.status.title)}</div>
+            <div class="cs-status-sub">${esc(d.status.sub)}</div>
+          </div>
+        </div>
+        <div class="cs-body">
+          ${warning}
+          ${markets}
+          <div class="cs-bets">
+            <div class="cs-sec-label">${d.setup ? 'SELEZIONI' : 'PUNTATA IN CORSO'} <span>${count} ${count === 1 ? 'selezione' : 'selezioni'}</span></div>
+            ${selectionsHtml(d)}
+          </div>
+          ${d.setup ? chipsHtml(d) : ''}
+          ${historyHtml(d)}
+          <div class="cs-rules">${esc(d.footer ?? '')}</div>
+        </div>
+        <div class="cs-foot">
+          <div class="cs-sum">
+            <div class="cs-sum-row"><span>Selezioni</span><b>${count}</b></div>
+            ${quotaRow}
+            <div class="cs-sum-row"><span>Puntata totale</span><b>${money(d.totalStake)}</b></div>
+            <div class="cs-sum-row cs-sum-win"><span>Vincita potenziale</span><b>${money(d.totalPotential)}</b></div>
+          </div>
+          ${d.actions.length ? `<div class="cs-actions${d.actions.length > 1 ? ' cs-actions-grid' : ''}">${d.actions.map(btn).join('')}</div>` : ''}
+        </div>
       </div>
-      <div class="cs-status${toneClass}">
-        <div class="cs-status-title">${esc(d.status.title)}</div>
-        <div class="cs-status-sub">${esc(d.status.sub)}</div>
-      </div>
-    </div>
-    <div class="cs-body">
-      ${warning}
-      ${markets}
-      <div class="cs-bets">
-        <div class="cs-sec-label">${d.setup ? 'SELEZIONI' : 'PUNTATA IN CORSO'} <span>${count} ${count === 1 ? 'selezione' : 'selezioni'}</span></div>
-        ${selectionsHtml(d)}
-      </div>
-      ${d.setup ? chipsHtml(d) : ''}
-      ${historyHtml(d)}
-      <div class="cs-rules">${esc(d.footer ?? '')}</div>
-    </div>
-    <div class="cs-foot">
-      <div class="cs-sum">
-        <div class="cs-sum-row"><span>Selezioni</span><b>${count}</b></div>
-        ${quotaRow}
-        <div class="cs-sum-row"><span>Puntata totale</span><b>${money(d.totalStake)}</b></div>
-        <div class="cs-sum-row cs-sum-win"><span>Vincita potenziale</span><b>${money(d.totalPotential)}</b></div>
-      </div>
-      ${d.actions.length ? `<div class="cs-actions${d.actions.length > 1 ? ' cs-actions-grid' : ''}">${d.actions.map(btn).join('')}</div>` : ''}
     </div>`;
 }

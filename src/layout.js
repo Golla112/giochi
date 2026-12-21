@@ -155,33 +155,24 @@ function applyCasinoWide() {
   const W = STAGE.w;
   const H = STAGE.h;
 
-  const panelW = Math.round(Math.min(640, Math.max(440, W * 0.36)));
-  const panelX = W - panelW;
-  const pad = 12;
-  const s = (panelW - pad * 2) / 720;
-  const virtualTop = 830;
-
-  const balW = panelW - 32 - 112 - 12;
-  const helpX = panelX + 16 + balW + 12;
-  const muteX = helpX + 60;
-
+  // Tavolo 3D a schermo intero: la schedina è sovrapposta alla grafica.
   Object.assign(CASINO_BOX, {
     back: { x: 16, y: 16, s: 52 },
-    help: { x: helpX, y: 16, s: 52 },
-    mute: { x: muteX, y: 16, s: 52 },
-    balance: { x: panelX + 16, y: 16, w: balW, h: 52 },
-    view: { x: 0, y: 0, w: panelX, h: H },
+    help: { x: W - 112, y: 16, s: 52 },
+    mute: { x: W - 64, y: 16, s: 52 },
+    balance: { x: W - 360, y: 16, w: 240, h: 52 },
+    view: { x: 0, y: 0, w: W, h: H },
     info: 138,
     detail: 178,
-    banner: { y: 108 },
+    banner: { y: 22 },
     footer: 846,
   });
 
-  layout.panelX = panelX;
-  layout.panelW = panelW;
-  layout.deckX = panelX + pad;
-  layout.deckY = 230 - virtualTop * s;
-  layout.deckScale = s;
+  layout.panelX = W;
+  layout.panelW = 0;
+  layout.deckX = 0;
+  layout.deckY = 0;
+  layout.deckScale = 1;
   layout.mode = 'casino-wide';
 }
 

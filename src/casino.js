@@ -206,28 +206,14 @@ export class CasinoGame {
     const px = wide ? layout.panelX + layout.panelW / 2 : STAGE.w / 2;
     const bg = new Graphics();
     if (wide) {
-      // Desktop: pannello comandi a destra, tavolo 3D a sinistra.
-      bg.rect(layout.panelX, 0, layout.panelW, STAGE.h).fill({ color: 0x0e0a17 });
-      // Sfondo del pannello: fasce morbide per dare profondità.
-      bg.rect(layout.panelX, 0, layout.panelW, 200).fill({ color: 0x171022, alpha: 0.85 });
-      bg.rect(layout.panelX, 200, layout.panelW, 280).fill({ color: 0x120d1c, alpha: 0.6 });
-      bg.rect(layout.panelX, 0, 2, STAGE.h).fill({ color: C.gold, alpha: 0.45 });
-      bg.rect(layout.panelX + 2, 0, 1, STAGE.h).fill({ color: 0x000000, alpha: 0.5 });
-      bg.rect(0, 0, layout.panelX, 84).fill({ color: 0x130e1e, alpha: 0.92 });
-      bg.rect(0, 0, layout.panelX, 30).fill({ color: 0xffffff, alpha: 0.025 });
-      bg.rect(0, 82, layout.panelX, 2).fill({ color: C.gold, alpha: 0.5 });
-      bg.rect(0, 84, layout.panelX, 1).fill({ color: 0x000000, alpha: 0.5 });
-      bg.rect(layout.panelX + 12, 84, layout.panelW - 24, 2).fill({ color: C.gold, alpha: 0.22 });
-      // Cornice interna del pannello
-      bg.roundRect(layout.panelX + 10, 94, layout.panelW - 20, STAGE.h - 104, 24)
-        .fill({ color: 0x130e1c, alpha: 0.55 })
-        .stroke({ width: 1, color: 0x8a6a2c, alpha: 0.28 });
-      // Scheda del messaggio di stato (info + dettaglio)
-      bg.roundRect(layout.panelX + 22, 106, layout.panelW - 44, 94, 18)
-        .fill({ color: 0x1c142a, alpha: 0.95 })
-        .stroke({ width: 1.5, color: 0x6e5530, alpha: 0.55 });
-      bg.roundRect(layout.panelX + 26, 110, layout.panelW - 52, 28, 14)
-        .fill({ color: 0xffffff, alpha: 0.035 });
+      // Desktop: tavolo 3D a schermo intero, barra alta trasparente sopra la grafica.
+      bg.rect(0, 0, STAGE.w, 84).fill({ color: 0x09060f, alpha: 0.66 });
+      bg.rect(0, 0, STAGE.w, 26).fill({ color: 0xffffff, alpha: 0.025 });
+      bg.rect(0, 82, STAGE.w, 2).fill({ color: C.gold, alpha: 0.5 });
+      bg.rect(0, 84, STAGE.w, 1).fill({ color: 0x000000, alpha: 0.45 });
+      // Sfumatura in basso per staccare la grafica dal bordo dello schermo.
+      bg.rect(0, STAGE.h - 70, STAGE.w, 70)
+        .fill({ color: 0x05030a, alpha: 0.22 });
     } else {
       bg.rect(0, 0, STAGE.w, BOX.view.y).fill({ color: C.bg });
       bg.rect(0, BOX.view.y + BOX.view.h, STAGE.w, STAGE.h - BOX.view.y - BOX.view.h).fill({ color: C.bg });
@@ -262,20 +248,24 @@ export class CasinoGame {
     this.app.stage.addChild(sub);
 
     const pill = new Graphics();
-    pill.roundRect(BOX.balance.x, BOX.balance.y, BOX.balance.w, BOX.balance.h, 16)
-      .fill({ color: 0x1e162b }).stroke({ width: 1.5, color: 0x8a6a2c, alpha: 0.9 });
-    pill.roundRect(BOX.balance.x + 2, BOX.balance.y + 2, BOX.balance.w - 4, 22, 13)
-      .fill({ color: 0xffffff, alpha: 0.05 });
+    if (!wide) {
+      pill.roundRect(BOX.balance.x, BOX.balance.y, BOX.balance.w, BOX.balance.h, 16)
+        .fill({ color: 0x1e162b }).stroke({ width: 1.5, color: 0x8a6a2c, alpha: 0.9 });
+      pill.roundRect(BOX.balance.x + 2, BOX.balance.y + 2, BOX.balance.w - 4, 22, 13)
+        .fill({ color: 0xffffff, alpha: 0.05 });
+    }
     this.app.stage.addChild(pill);
 
     const lbl = makeText('SALDO', { size: 10, fill: C.dim, weight: '800', letterSpacing: 1.6, shadow: false });
     lbl.anchor.set(1, 0.5);
     lbl.position.set(BOX.balance.x + BOX.balance.w - 16, 33);
+    lbl.visible = !wide;
     this.app.stage.addChild(lbl);
 
     this.balanceText = makeText(money(this.balance), { size: 22, fill: C.gold, weight: '800', shadow: false });
     this.balanceText.anchor.set(1, 0.5);
     this.balanceText.position.set(BOX.balance.x + BOX.balance.w - 16, 56);
+    this.balanceText.visible = !wide;
     this.app.stage.addChild(this.balanceText);
 
     this.muteButton = new Button({
@@ -287,6 +277,7 @@ export class CasinoGame {
       },
     });
     this.muteButton.position.set(BOX.mute.x, BOX.mute.y);
+    this.muteButton.visible = !wide;
     this.app.stage.addChild(this.muteButton);
 
     this.helpButton = new Button({
@@ -295,6 +286,7 @@ export class CasinoGame {
       onPress: () => { audio.play('click'); this.#openHelp(); },
     });
     this.helpButton.position.set(BOX.help.x, BOX.help.y);
+    this.helpButton.visible = !wide;
     this.app.stage.addChild(this.helpButton);
 
     if (!wide) {
@@ -327,12 +319,8 @@ export class CasinoGame {
 
     const footer = makeText(FOOTERS[this.game] ?? '', { size: 10, fill: C.dimSoft, weight: '700', letterSpacing: 1.2, shadow: false });
     footer.anchor.set(0.5);
-    if (wide) {
-      footer.style.wordWrap = true;
-      footer.style.wordWrapWidth = layout.panelW - 40;
-      footer.style.align = 'center';
-    }
-    footer.position.set(px, BOX.footer);
+    footer.position.set(STAGE.w / 2, BOX.footer);
+    footer.visible = !wide;
     this.app.stage.addChild(footer);
   }
 
@@ -398,14 +386,12 @@ export class CasinoGame {
     // cronologia degli esiti (numeri alla roulette, esiti agli altri tavoli)
     this.historyRow = new Container();
     if (wide) {
-      const s = layout.deckScale;
-      for (const c of [this.controls, this.chipsRow]) {
-        c.scale.set(s);
-        c.position.set(layout.deckX, layout.deckY);
-      }
-      const vy = this.game === 'roulette' ? 1334 : 1312;
-      this.historyRow.scale.set(Math.min(1, (layout.panelW - 40) / 600));
-      this.historyRow.position.set(px + 14, layout.deckY + vy * s);
+      // Desktop: tavolo a schermo intero, comandi e schedina in HTML sopra la grafica.
+      this.infoText.visible = false;
+      this.detailText.visible = false;
+      this.controls.visible = false;
+      this.chipsRow.visible = false;
+      this.historyRow.visible = false;
     } else {
       this.historyRow.position.set(STAGE.w / 2, this.game === 'roulette' ? 1334 : 1312);
     }
@@ -490,33 +476,12 @@ export class CasinoGame {
     this.clearChipBtn.visible = cardsTable;
     this.chipsRow.addChild(this.clearChipBtn);
 
-    if (wide) {
-      this.chipsCaption = makeText('FICHES', { size: 10, fill: C.dimSoft, weight: '800', letterSpacing: 1.6, shadow: false });
-      this.chipsCaption.anchor.set(0, 0.5);
-      this.app.stage.addChild(this.chipsCaption);
-    }
   }
 
   /** Cornice del vassoio fiches e del pannello comandi (solo layout largo). */
   #drawPanelDecor() {
     if (!this.panelDecor) return;
     this.panelDecor.clear();
-    if (!layout.wide) return;
-    const s = layout.deckScale;
-    const px = layout.panelX;
-    const pw = layout.panelW;
-    const trayY = layout.deckY + (this.chipsY - 14) * s;
-    const trayH = 90 * s;
-    this.panelDecor
-      .roundRect(px + 12, trayY, pw - 24, trayH, 16)
-      .fill({ color: 0x1b1428, alpha: 0.95 })
-      .stroke({ width: 1.2, color: 0x6e5530, alpha: 0.5 });
-    this.panelDecor
-      .roundRect(px + 16, trayY + 3, pw - 32, trayH * 0.32, 12)
-      .fill({ color: 0xffffff, alpha: 0.035 });
-    if (this.chipsCaption) {
-      this.chipsCaption.position.set(px + 24, trayY - 9);
-    }
   }
 
   #chipTotal() {
@@ -1200,6 +1165,7 @@ export class CasinoGame {
     el.id = 'casino-slip';
     el.className = 'cs-slip';
     document.body.appendChild(el);
+    el.dataset.game = this.game;
     this.slipEl = el;
     this._slipClick = (ev) => {
       const b = ev.target.closest('[data-cs]');
@@ -1218,12 +1184,9 @@ export class CasinoGame {
     if (!this.slipEl || !this.app.canvas) return;
     const r = this.app.canvas.getBoundingClientRect();
     if (!r.width) return;
-    const sx = r.width / STAGE.w;
-    const left = r.left + layout.panelX * sx;
-    const width = layout.panelW * sx;
-    this.slipEl.style.left = `${Math.round(left)}px`;
+    this.slipEl.style.left = `${Math.round(r.left)}px`;
     this.slipEl.style.top = `${Math.round(r.top)}px`;
-    this.slipEl.style.width = `${Math.round(width)}px`;
+    this.slipEl.style.width = `${Math.round(r.width)}px`;
     this.slipEl.style.height = `${Math.round(r.height)}px`;
   }
 
