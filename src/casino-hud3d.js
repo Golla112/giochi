@@ -100,7 +100,6 @@ export class CasinoHUD {
     this.mBalance = mk(214, 50, 642, 150);
     this.mHelp = mk(38, 38, 152, 152, { cs: 'help' });
     this.mMute = mk(38, 38, 152, 152, { cs: 'mute' });
-    this.mInfo = mk(382, 74, 1148, 222);
   }
 
   layout(aspect) {
@@ -116,7 +115,6 @@ export class CasinoHUD {
     place(this.mMute, 0, 14, 16);
     place(this.mHelp, 0, 14, 16 + 38 + 8);
     place(this.mBalance, 0, 10, 16 + 38 + 8 + 38 + 10);
-    place(this.mInfo, 16, 900 - 14 - 74);
   }
 
   #drawTopHud() {
@@ -180,66 +178,6 @@ export class CasinoHUD {
     // aiuto e audio
     this.#drawIcon(this.mHelp, '?');
     this.#drawIcon(this.mMute, st.muted ? '✕' : '♪');
-
-    // striscia riepilogo in basso a sinistra
-    {
-      const { canvas: c } = this.mInfo.userData;
-      const g = c.getContext('2d');
-      g.clearRect(0, 0, c.width, c.height);
-      rr(g, 4, 4, c.width - 8, c.height - 8, 28);
-      g.fillStyle = 'rgba(9,15,24,0.88)'; g.fill();
-      g.lineWidth = 4; g.strokeStyle = 'rgba(0,180,216,0.45)'; g.stroke();
-      g.textBaseline = 'middle';
-      // puntata
-      g.textAlign = 'left';
-      g.fillStyle = '#7b90ab'; g.font = '800 22px "Segoe UI", sans-serif';
-      if ('letterSpacing' in g) g.letterSpacing = '3px';
-      g.fillText('PUNTATA', 28, 48);
-      g.fillStyle = '#ffffff'; g.font = '800 44px "Segoe UI", sans-serif';
-      if ('letterSpacing' in g) g.letterSpacing = '0px';
-      g.fillText(st.totalStakeText ?? '', 26, 112);
-      // vincita potenziale
-      g.fillStyle = '#7b90ab'; g.font = '800 22px "Segoe UI", sans-serif';
-      if ('letterSpacing' in g) g.letterSpacing = '3px';
-      g.fillText('VINCITA POTENZIALE', 300, 48);
-      g.fillStyle = '#34d399'; g.font = '900 44px "Segoe UI", sans-serif';
-      if ('letterSpacing' in g) g.letterSpacing = '0px';
-      g.fillText(st.totalPotentialText ?? '', 298, 112);
-      // cronologia esiti
-      const hist = st.history ?? [];
-      if (hist.length) {
-        g.fillStyle = '#7b90ab'; g.font = '800 20px "Segoe UI", sans-serif';
-        if ('letterSpacing' in g) g.letterSpacing = '3px';
-        g.fillText('ESITI', 628, 48);
-        if ('letterSpacing' in g) g.letterSpacing = '0px';
-        const cells = hist.slice(0, 4);
-        cells.forEach((h, i) => {
-          const x = 628 + i * 54;
-          const y = 74;
-          let bg = '#142132', fg = '#cfe0f2', edge = '#2a3b52', label = '';
-          if (this.game === 'roulette') {
-            const n = Number(h);
-            const red = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36].includes(n);
-            bg = n === 0 ? '#1c7a4b' : red ? '#8f1f24' : '#1b1c22';
-            fg = '#ffffff'; label = String(h);
-          } else {
-            label = h?.label ?? '';
-            if (h?.tone === 'win') { bg = 'rgba(52,211,153,0.18)'; fg = '#7df0bc'; edge = 'rgba(52,211,153,0.5)'; }
-            else if (h?.tone === 'lose') { bg = 'rgba(255,107,122,0.16)'; fg = '#ffb1b9'; edge = 'rgba(255,107,122,0.45)'; }
-            else if (h?.tone === 'p') { bg = '#17365a'; fg = '#dcecff'; edge = '#4f8fd6'; }
-            else if (h?.tone === 'b') { bg = '#5a1b20'; fg = '#ffe1e1'; edge = '#d06060'; }
-            else if (h?.tone === 't') { bg = '#17573a'; fg = '#d9ffea'; edge = '#4fbf7a'; }
-          }
-          rr(g, x, y, 46, 44, 10);
-          g.fillStyle = bg; g.fill();
-          g.lineWidth = 2; g.strokeStyle = edge; g.stroke();
-          g.fillStyle = fg; g.font = '900 26px "Segoe UI", sans-serif';
-          g.textAlign = 'center'; g.fillText(label, x + 23, y + 23);
-          g.textAlign = 'left';
-        });
-      }
-      this.mInfo.userData.tex.needsUpdate = true;
-    }
   }
 
   #drawIcon(mesh, sign) {
