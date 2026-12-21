@@ -210,7 +210,9 @@ export class Casino3D {
     this.camZoom = { pos: new THREE.Vector3(0, 3.0, 0.85), look: new THREE.Vector3(0, 0.18, -1.42) };
     this.camT = 0;
 
-    this.shoe = new THREE.Vector3(2.95, 0.24, -1.58);
+    // posizione del distributore e punto da cui partono le carte (bocca dello shoe)
+    this.shoeBase = new THREE.Vector3(2.95, 0.095, -1.58);
+    this.shoe = new THREE.Vector3(2.79, 0.3, -1.11);
 
     this.#buildEnvMap();
     this.#buildMaterials();
@@ -595,25 +597,172 @@ export class Casino3D {
     if (this.game === 'roulette') return;
     const sic = this.game === 'setteemezzo';
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.2, 0.98), this.mat.darkWood);
-    body.castShadow = true;
-    g.add(body);
-    const wedge = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.5), this.mat.darkWood);
-    wedge.position.set(0, 0.12, -0.2);
-    wedge.rotation.x = 0.22;
-    wedge.castShadow = true;
-    g.add(wedge);
+    const W = 0.7, L = 1.02;
+
+    const blackGloss = new THREE.MeshPhysicalMaterial({
+      color: 0x0d0c0f, roughness: 0.2, metalness: 0.35, clearcoat: 0.9, clearcoatRoughness: 0.16, envMapIntensity: 1.2,
+    });
+    const acrylic = new THREE.MeshPhysicalMaterial({
+      color: 0xb8ccd8, roughness: 0.06, metalness: 0.02, transparent: true, opacity: 0.26,
+      clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.35, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const brass = this.mat.brass;
+    const rubber = new THREE.MeshStandardMaterial({ color: 0x090807, roughness: 0.92 });
+
+    // base con piedini in gomma e filo d'ottone
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.018, 16), rubber);
+        foot.position.set(sx * (W / 2 - 0.02), 0.009, sz * (L / 2 - 0.06));
+        g.add(foot);
+      }
+    }
+    const base = new THREE.Mesh(new THREE.BoxGeometry(W + 0.1, 0.05, L + 0.06), blackGloss);
+    base.position.y = 0.03;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    g.add(base);
+    const inlay = new THREE.Mesh(new THREE.BoxGeometry(W + 0.105, 0.01, L + 0.065), brass);
+    inlay.position.y = 0.057;
+    g.add(inlay);
+
+    // corpo in acrilico fumé: profilo a cuneo inclinato verso la bocca
+    const prof = new THREE.Shape();
+    prof.moveTo(-0.5, 0.06);
+    prof.lineTo(0.5, 0.06);
+    prof.lineTo(0.5, 0.16);
+    prof.lineTo(0.12, 0.23);
+    prof.lineTo(-0.32, 0.4);
+    prof.lineTo(-0.5, 0.4);
+    prof.closePath();
+    const shellW = W - 0.03;
+    const shellGeo = new THREE.ExtrudeGeometry(prof, {
+      depth: shellW, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 3, curveSegments: 1,
+    });
+    shellGeo.translate(0, 0, -shellW / 2);
+    shellGeo.rotateY(-Math.PI / 2);
+    const shell = new THREE.Mesh(shellGeo, acrylic);
+    shell.renderOrder = 3;
+    g.add(shell);
+
+    // schiena e montanti neri lucidi
+    const back = new THREE.Mesh(new THREE.BoxGeometry(W, 0.36, 0.045), blackGloss);
+    back.position.set(0, 0.23, -0.505);
+    back.castShadow = true;
+    g.add(back);
+    for (const sx of [-1, 1]) {
+      const footRail = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.055, L - 0.04), blackGloss);
+      footRail.position.set(sx * (W / 2 - 0.002), 0.084, 0);
+      g.add(footRail);
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.03, 0.52), blackGloss);
+      topRail.position.set(sx * (W / 2 - 0.002), 0.322, -0.12);
+      topRail.rotation.x = 0.37;
+      g.add(topRail);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.006, 0.44), brass);
+      strip.position.set(sx * (W / 2 + 0.014), 0.086, 0);
+      g.add(strip);
+    }
+
+    // piano inclinato interno e mazzo di carte con il dorso a vista
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(W - 0.08, 0.022, 0.92), blackGloss);
+    ramp.position.set(0, 0.11, -0.02);
+    ramp.rotation.x = 0.24;
+    g.add(ramp);
+
+    const edgeCan = document.createElement('canvas');
+    edgeCan.width = 64;
+    edgeCan.height = 128;
+    const eg = edgeCan.getContext('2d');
+    eg.fillStyle = '#ece6d8';
+    eg.fillRect(0, 0, 64, 128);
+    for (let y = 0; y < 128; y += 3) {
+      eg.fillStyle = y % 6 ? 'rgba(110,96,74,0.35)' : 'rgba(255,255,255,0.5)';
+      eg.fillRect(0, y, 64, 1);
+    }
+    const edgeTex = tex(edgeCan);
+    edgeTex.wrapS = edgeTex.wrapT = THREE.RepeatWrapping;
+    edgeTex.repeat.set(2, 2);
+    const edgeMat = new THREE.MeshStandardMaterial({ map: edgeTex, roughness: 0.72 });
+    const backMat = new THREE.MeshPhysicalMaterial({
+      map: this.#backTexture(sic), roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4, envMapIntensity: 0.45,
+    });
     const stack = new THREE.Mesh(
-      new THREE.BoxGeometry(0.54, 0.11, 0.82),
-      new THREE.MeshPhysicalMaterial({ map: this.#backTexture(sic), roughness: 0.55, clearcoat: 0.3 }),
+      new THREE.BoxGeometry(0.56, 0.1, 0.78),
+      [edgeMat, edgeMat, backMat, edgeMat, edgeMat, edgeMat],
     );
-    stack.position.set(0, 0.145, 0.02);
+    stack.position.set(0, 0.23, -0.06);
+    stack.rotation.x = 0.24;
     stack.castShadow = true;
     g.add(stack);
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.04), this.mat.brass);
-    lip.position.set(0, 0.2, 0.5);
+    const topCard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.57, 0.006, 0.8),
+      [edgeMat, edgeMat, backMat, edgeMat, edgeMat, edgeMat],
+    );
+    topCard.position.set(0.005, 0.287, -0.045);
+    topCard.rotation.x = 0.24;
+    g.add(topCard);
+
+    // peso scorrevole con pomello in ottone, visibile attraverso l'acrilico
+    const weight = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.075, 0.14), blackGloss);
+    weight.position.set(0, 0.355, -0.35);
+    weight.rotation.x = 0.37;
+    weight.castShadow = true;
+    g.add(weight);
+    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.46, 20), brass);
+    roller.rotation.z = Math.PI / 2;
+    roller.position.set(0, 0.405, -0.33);
+    g.add(roller);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.055, 18), brass);
+    knob.position.set(0, 0.445, -0.35);
+    g.add(knob);
+
+    // bocca di uscita: blocco nero, fessura, labbro e viti in ottone
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(W, 0.17, 0.085), blackGloss);
+    mouth.position.set(0, 0.135, 0.505);
+    mouth.castShadow = true;
+    g.add(mouth);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.04), rubber);
+    slot.position.set(0, 0.15, 0.548);
+    g.add(slot);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.016, 0.11), brass);
+    lip.position.set(0, 0.203, 0.535);
+    lip.rotation.x = -0.18;
+    lip.castShadow = true;
     g.add(lip);
-    g.position.set(this.shoe.x, 0.09, this.shoe.z);
+    for (const sx of [-1, 1]) {
+      const screw = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), brass);
+      screw.position.set(sx * 0.275, 0.185, 0.55);
+      g.add(screw);
+    }
+
+    // targhetta del tavolo sulla bocca
+    const pc = document.createElement('canvas');
+    pc.width = 256;
+    pc.height = 72;
+    const pg = pc.getContext('2d');
+    const gr = pg.createLinearGradient(0, 0, 0, 72);
+    gr.addColorStop(0, '#f0d27a');
+    gr.addColorStop(0.5, '#b8892c');
+    gr.addColorStop(1, '#7a5614');
+    pg.fillStyle = gr;
+    pg.fillRect(0, 0, 256, 72);
+    pg.strokeStyle = 'rgba(60,35,10,0.65)';
+    pg.lineWidth = 4;
+    pg.strokeRect(4, 4, 248, 64);
+    pg.fillStyle = '#2a1a08';
+    pg.textAlign = 'center';
+    pg.textBaseline = 'middle';
+    pg.font = '900 34px Georgia, "Times New Roman", serif';
+    pg.fillText('BIGBET365', 128, 38);
+    const badge = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.2, 0.056),
+      new THREE.MeshStandardMaterial({ map: tex(pc), roughness: 0.32, metalness: 0.55, envMapIntensity: 0.9 }),
+    );
+    badge.position.set(-0.245, 0.09, 0.551);
+    badge.rotation.y = -0.28;
+    g.add(badge);
+
+    g.position.copy(this.shoeBase);
     g.rotation.y = -0.35;
     this.scene.add(g);
   }
