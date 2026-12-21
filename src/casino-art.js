@@ -2501,124 +2501,200 @@ export function wainscotCanvas() {
 const hex = (n) => `#${(n >>> 0).toString(16).padStart(6, '0')}`;
 
 /** Restituisce { top, side } (canvas) per una fiche del colore/taglio indicato. */
-export function chipCanvases(colorHex, label) {
+export function chipCanvases(colorHex, label, selected = false) {
   const base = hex(colorHex);
+  const txt = String(label ?? '');
 
-  // faccia superiore (512×512) in stile fiche da casinò
+  // faccia superiore (512×512): ceramica con inserti, anelli incisi e medaglione
   const top = makeCanvas(512, 512);
   const t = top.getContext('2d');
   const cx = 256, cy = 256, r = 236;
+  // ombra morbida sotto la fiche
   t.beginPath();
-  t.arc(cx, cy + 8, r + 8, 0, Math.PI * 2);
-  t.fillStyle = 'rgba(0,0,0,0.45)';
+  t.arc(cx, cy + 9, r + 6, 0, Math.PI * 2);
+  t.fillStyle = 'rgba(0,0,0,0.46)';
   t.fill();
-  // corpo con luce dall'alto
-  const body = t.createRadialGradient(cx - 70, cy - 90, 20, cx, cy, r);
-  body.addColorStop(0, 'rgba(255,255,255,0.85)');
-  body.addColorStop(0.16, base);
-  body.addColorStop(0.72, base);
-  body.addColorStop(1, 'rgba(0,0,0,0.55)');
+  // bordo scuro e corpo in ceramica
   t.beginPath();
   t.arc(cx, cy, r, 0, Math.PI * 2);
+  t.fillStyle = '#1c120f';
+  t.fill();
+  t.beginPath();
+  t.arc(cx, cy, r - 3, 0, Math.PI * 2);
   t.fillStyle = base;
   t.fill();
+  const body = t.createRadialGradient(cx - 80, cy - 96, 8, cx, cy, r);
+  body.addColorStop(0, 'rgba(255,255,255,0.58)');
+  body.addColorStop(0.14, 'rgba(255,255,255,0.16)');
+  body.addColorStop(0.55, 'rgba(255,255,255,0)');
+  body.addColorStop(0.82, 'rgba(0,0,0,0.2)');
+  body.addColorStop(1, 'rgba(0,0,0,0.62)');
   t.fillStyle = body;
   t.fill();
-  // 8 inserti bianchi sul bordo
+  // grana sottile della ceramica
   t.save();
   t.beginPath();
-  t.arc(cx, cy, r - 2, 0, Math.PI * 2);
+  t.arc(cx, cy, r - 4, 0, Math.PI * 2);
+  t.clip();
+  let seed = (colorHex * 2654435761) >>> 0 || 7;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 520; i++) {
+    const a = rnd() * Math.PI * 2;
+    const rr = Math.sqrt(rnd()) * (r - 10);
+    t.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)';
+    t.fillRect(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 1.6 + rnd() * 1.8, 1.6 + rnd() * 1.8);
+  }
+  t.restore();
+  // 8 inserti bianchi sul bordo, leggermente svasati
+  t.save();
+  t.beginPath();
+  t.arc(cx, cy, r - 4, 0, Math.PI * 2);
   t.clip();
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
     t.save();
     t.translate(cx, cy);
     t.rotate(a);
-    const ins = t.createLinearGradient(0, -r, 0, -r + 78);
-    ins.addColorStop(0, '#fffdf4');
-    ins.addColorStop(1, '#d8d2c2');
+    const ins = t.createLinearGradient(0, -r, 0, -r + 76);
+    ins.addColorStop(0, '#fffdf5');
+    ins.addColorStop(0.62, '#eee8d8');
+    ins.addColorStop(1, '#cfc8b6');
     t.fillStyle = ins;
     t.beginPath();
-    t.moveTo(-34, -r + 6);
-    t.lineTo(34, -r + 6);
-    t.lineTo(26, -r + 76);
-    t.lineTo(-26, -r + 76);
+    t.moveTo(-36, -r + 4);
+    t.lineTo(36, -r + 4);
+    t.lineTo(27, -r + 74);
+    t.lineTo(-27, -r + 74);
     t.closePath();
     t.fill();
+    t.lineWidth = 2;
+    t.strokeStyle = 'rgba(0,0,0,0.28)';
+    t.stroke();
     t.restore();
   }
   t.restore();
-  // anelli incisi
-  t.lineWidth = 12;
-  t.strokeStyle = 'rgba(255,255,255,0.65)';
+  // solco circolare e anello color oro (ciano se selezionata)
+  t.lineWidth = 4;
+  t.strokeStyle = 'rgba(0,0,0,0.35)';
   t.beginPath();
-  t.arc(cx, cy, r - 12, 0, Math.PI * 2);
+  t.arc(cx, cy, r - 74, 0, Math.PI * 2);
   t.stroke();
-  t.lineWidth = 6;
-  t.strokeStyle = 'rgba(0,0,0,0.32)';
+  t.lineWidth = 2.5;
+  t.strokeStyle = 'rgba(255,255,255,0.32)';
   t.beginPath();
-  t.arc(cx, cy, r - 94, 0, Math.PI * 2);
+  t.arc(cx, cy, r - 77, 0, Math.PI * 2);
   t.stroke();
-  // specchio interno
-  const inner = t.createRadialGradient(cx - 60, cy - 70, 10, cx, cy, r - 98);
-  inner.addColorStop(0, 'rgba(255,255,255,0.34)');
-  inner.addColorStop(0.5, 'rgba(255,255,255,0.08)');
-  inner.addColorStop(1, 'rgba(0,0,0,0.26)');
+  t.save();
+  t.lineWidth = selected ? 7 : 4;
+  t.strokeStyle = selected ? '#35e0ff' : 'rgba(255,236,186,0.72)';
+  if (selected) { t.shadowColor = '#35e0ff'; t.shadowBlur = 14; }
+  t.beginPath();
+  t.arc(cx, cy, r - 86, 0, Math.PI * 2);
+  t.stroke();
+  t.restore();
+  // medaglione interno
+  const inner = t.createRadialGradient(cx - 52, cy - 62, 8, cx, cy, r - 98);
+  inner.addColorStop(0, 'rgba(255,255,255,0.3)');
+  inner.addColorStop(0.45, 'rgba(255,255,255,0.07)');
+  inner.addColorStop(1, 'rgba(0,0,0,0.3)');
   t.beginPath();
   t.arc(cx, cy, r - 100, 0, Math.PI * 2);
   t.fillStyle = inner;
   t.fill();
-  t.lineWidth = 3;
-  t.strokeStyle = 'rgba(255,255,255,0.35)';
+  t.lineWidth = 4;
+  t.strokeStyle = 'rgba(0,0,0,0.3)';
   t.stroke();
-  // riflesso lucido
+  t.lineWidth = 2;
+  t.strokeStyle = 'rgba(255,255,255,0.36)';
+  t.beginPath();
+  t.arc(cx, cy, r - 103, 0, Math.PI * 2);
+  t.stroke();
+  // scritta ad arco sul medaglione
+  const arcText = (str, rad, a0, a1, size, alpha) => {
+    t.save();
+    t.textAlign = 'center';
+    t.textBaseline = 'middle';
+    t.font = `800 ${size}px "Segoe UI", Arial, sans-serif`;
+    t.fillStyle = `rgba(255,255,255,${alpha})`;
+    for (let i = 0; i < str.length; i++) {
+      const a = a0 + ((a1 - a0) * i) / Math.max(1, str.length - 1);
+      t.save();
+      t.translate(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+      t.rotate(a + Math.PI / 2);
+      t.fillText(str[i], 0, 0);
+      t.restore();
+    }
+    t.restore();
+  };
+  arcText('BIGBET365', 113, -Math.PI * 0.82, -Math.PI * 0.18, 20, 0.75);
+  arcText('CASINO', 117, Math.PI * 0.35, Math.PI * 0.65, 21, 0.62);
+  // euro e valore in rilievo
+  t.textAlign = 'center';
+  t.textBaseline = 'middle';
+  t.fillStyle = 'rgba(255,255,255,0.9)';
+  t.font = '900 46px "Segoe UI", Arial, sans-serif';
+  t.fillText('€', cx, cy - 48);
+  const vsize = txt.length > 4 ? 78 : txt.length > 3 ? 88 : 118;
+  t.font = `900 ${vsize}px "Segoe UI", Arial, sans-serif`;
+  t.fillStyle = 'rgba(0,0,0,0.45)';
+  t.fillText(txt, cx + 2, cy + 36 + 3);
+  t.fillStyle = '#ffffff';
+  t.fillText(txt, cx, cy + 32);
+  t.strokeStyle = 'rgba(0,0,0,0.25)';
+  t.lineWidth = 1.5;
+  t.strokeText(txt, cx, cy + 32);
+  // riflesso lucido in alto a sinistra e luce sul bordo
   t.save();
   t.beginPath();
-  t.arc(cx, cy, r - 20, 0, Math.PI * 2);
+  t.arc(cx, cy, r - 8, 0, Math.PI * 2);
   t.clip();
   const gloss = t.createLinearGradient(0, cy - r, 0, cy);
-  gloss.addColorStop(0, 'rgba(255,255,255,0.38)');
+  gloss.addColorStop(0, 'rgba(255,255,255,0.34)');
   gloss.addColorStop(1, 'rgba(255,255,255,0)');
   t.fillStyle = gloss;
   t.beginPath();
-  t.ellipse(cx, cy - r * 0.62, r * 0.78, r * 0.42, 0, 0, Math.PI * 2);
+  t.ellipse(cx - 18, cy - r * 0.65, r * 0.74, r * 0.38, -0.12, 0, Math.PI * 2);
   t.fill();
+  t.lineWidth = 3;
+  t.strokeStyle = 'rgba(255,255,255,0.28)';
+  t.beginPath();
+  t.arc(cx, cy, r - 7, -Math.PI * 0.88, -Math.PI * 0.2);
+  t.stroke();
   t.restore();
-  // euro e valore
-  t.textAlign = 'center';
-  t.textBaseline = 'middle';
-  t.shadowColor = 'rgba(0,0,0,0.6)';
-  t.shadowBlur = 8;
-  t.shadowOffsetY = 3;
-  t.fillStyle = 'rgba(255,255,255,0.95)';
-  t.font = '900 62px "Segoe UI", Arial, sans-serif';
-  t.fillText('€', cx, cy - 90);
-  t.fillStyle = '#ffffff';
-  t.font = `900 ${String(label).length > 3 ? 92 : 130}px "Segoe UI", Arial, sans-serif`;
-  t.fillText(String(label), cx, cy + 38);
-  t.shadowColor = 'transparent';
 
-  // lato (512×96): inserti bianchi e luce sul bordo
+  // lato (512×96): inserti bianchi, microrighe e luce sul bordo
   const side = makeCanvas(512, 96);
   const s = side.getContext('2d');
-  s.fillStyle = base;
+  const sb = s.createLinearGradient(0, 0, 0, 96);
+  sb.addColorStop(0, base);
+  sb.addColorStop(0.5, base);
+  sb.addColorStop(1, '#2a1712');
+  s.fillStyle = sb;
   s.fillRect(0, 0, 512, 96);
+  for (let i = 0; i < 512; i += 8) {
+    s.fillStyle = 'rgba(0,0,0,0.07)';
+    s.fillRect(i, 0, 2, 96);
+  }
   for (let i = 0; i < 8; i++) {
     const grd = s.createLinearGradient(0, 0, 0, 96);
     grd.addColorStop(0, '#fffdf4');
-    grd.addColorStop(1, '#d9d3c3');
+    grd.addColorStop(0.5, '#efe9da');
+    grd.addColorStop(1, '#c9c2b0');
     s.fillStyle = grd;
     s.fillRect(i * 64 + 12, 0, 30, 96);
+    s.fillStyle = 'rgba(0,0,0,0.25)';
+    s.fillRect(i * 64 + 12, 0, 3, 96);
+    s.fillRect(i * 64 + 39, 0, 3, 96);
   }
   const sh = s.createLinearGradient(0, 0, 0, 96);
-  sh.addColorStop(0, 'rgba(255,255,255,0.38)');
-  sh.addColorStop(0.22, 'rgba(255,255,255,0.08)');
-  sh.addColorStop(0.55, 'rgba(0,0,0,0.04)');
-  sh.addColorStop(0.85, 'rgba(0,0,0,0.35)');
-  sh.addColorStop(1, 'rgba(0,0,0,0.55)');
+  sh.addColorStop(0, 'rgba(255,255,255,0.35)');
+  sh.addColorStop(0.22, 'rgba(255,255,255,0.07)');
+  sh.addColorStop(0.55, 'rgba(0,0,0,0.05)');
+  sh.addColorStop(0.85, 'rgba(0,0,0,0.38)');
+  sh.addColorStop(1, 'rgba(0,0,0,0.6)');
   s.fillStyle = sh;
   s.fillRect(0, 0, 512, 96);
-  s.fillStyle = 'rgba(0,0,0,0.22)';
+  s.fillStyle = 'rgba(0,0,0,0.25)';
   s.fillRect(0, 0, 512, 5);
   s.fillRect(0, 91, 512, 5);
 

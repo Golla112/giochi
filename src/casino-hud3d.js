@@ -5,6 +5,12 @@
  */
 
 import * as THREE from 'three';
+import { chipCanvases } from './casino-art.js';
+
+const chipColorNum = (color) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(color ?? ''));
+  return m ? parseInt(m[1], 16) : 0xc0392b;
+};
 
 const STYLE = {
   primary: { a: '#2bd585', b: '#129a55', edge: '#63efa7', text: '#ffffff', sub: 'rgba(255,255,255,0.86)' },
@@ -260,99 +266,13 @@ export class CasinoHUD {
   }
 
   #chipFace(color, label, selected) {
-    const c = makeCanvas(512, 512);
-    const g = c.getContext('2d');
-    const cx = 256, cy = 256, r = 236;
-    // ombra morbida sotto la fiche
-    g.beginPath(); g.arc(cx, cy + 10, r + 8, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fill();
-    // corpo ceramico con luce dall'alto a sinistra
-    const body = g.createRadialGradient(cx - 70, cy - 90, 20, cx, cy, r);
-    body.addColorStop(0, '#ffffff');
-    body.addColorStop(0.12, color);
-    body.addColorStop(0.72, color);
-    body.addColorStop(1, 'rgba(0,0,0,0.55)');
-    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2);
-    g.fillStyle = color; g.fill();
-    g.fillStyle = body; g.fill();
-    // 8 inserti bianchi sul bordo, come una fiche da casino
-    g.save();
-    g.beginPath(); g.arc(cx, cy, r - 2, 0, Math.PI * 2); g.clip();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      g.save();
-      g.translate(cx, cy);
-      g.rotate(a);
-      const ins = g.createLinearGradient(0, -r, 0, -r + 78);
-      ins.addColorStop(0, '#fffdf4'); ins.addColorStop(1, '#d8d2c2');
-      g.fillStyle = ins;
-      g.beginPath();
-      g.moveTo(-34, -r + 6); g.lineTo(34, -r + 6);
-      g.lineTo(26, -r + 76); g.lineTo(-26, -r + 76);
-      g.closePath(); g.fill();
-      g.restore();
-    }
-    g.restore();
-    // anelli incisi
-    g.lineWidth = 10; g.strokeStyle = selected ? '#35e0ff' : 'rgba(255,255,255,0.55)';
-    g.beginPath(); g.arc(cx, cy, r - 12, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.35)';
-    g.beginPath(); g.arc(cx, cy, r - 92, 0, Math.PI * 2); g.stroke();
-    // specchio interno
-    const inner = g.createRadialGradient(cx - 60, cy - 70, 10, cx, cy, r - 96);
-    inner.addColorStop(0, 'rgba(255,255,255,0.34)');
-    inner.addColorStop(0.5, 'rgba(255,255,255,0.08)');
-    inner.addColorStop(1, 'rgba(0,0,0,0.28)');
-    g.beginPath(); g.arc(cx, cy, r - 98, 0, Math.PI * 2);
-    g.fillStyle = inner; g.fill();
-    g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke();
-    // riflesso lucido in alto
-    g.save();
-    g.beginPath(); g.arc(cx, cy, r - 20, 0, Math.PI * 2); g.clip();
-    const gloss = g.createLinearGradient(0, cy - r, 0, cy);
-    gloss.addColorStop(0, 'rgba(255,255,255,0.38)');
-    gloss.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gloss;
-    g.beginPath(); g.ellipse(cx, cy - r * 0.62, r * 0.78, r * 0.42, 0, 0, Math.PI * 2); g.fill();
-    g.restore();
-    // euro e valore
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 8; g.shadowOffsetY = 3;
-    g.fillStyle = 'rgba(255,255,255,0.95)';
-    g.font = '900 64px "Segoe UI", sans-serif';
-    g.fillText('€', cx, cy - 92);
-    g.fillStyle = '#ffffff';
-    g.font = `900 ${label.length > 3 ? 92 : 132}px "Segoe UI", sans-serif`;
-    g.fillText(label, cx, cy + 40);
-    g.shadowColor = 'transparent';
-    return c;
+    return chipCanvases(chipColorNum(color), label, !!selected).top;
   }
 
   #chipSide(color) {
     let t = this.sideTex.get(color);
     if (t) return t;
-    const c = makeCanvas(512, 96);
-    const g = c.getContext('2d');
-    g.fillStyle = color; g.fillRect(0, 0, 512, 96);
-    // inserti bianchi lungo la circonferenza
-    for (let i = 0; i < 8; i++) {
-      const x = i * 64;
-      const grd = g.createLinearGradient(0, 0, 0, 96);
-      grd.addColorStop(0, '#fffdf4'); grd.addColorStop(1, '#d9d3c3');
-      g.fillStyle = grd;
-      g.fillRect(x + 12, 0, 30, 96);
-    }
-    // luce e ombra sul bordo
-    const sh = g.createLinearGradient(0, 0, 0, 96);
-    sh.addColorStop(0, 'rgba(255,255,255,0.38)');
-    sh.addColorStop(0.22, 'rgba(255,255,255,0.08)');
-    sh.addColorStop(0.55, 'rgba(0,0,0,0.04)');
-    sh.addColorStop(0.85, 'rgba(0,0,0,0.35)');
-    sh.addColorStop(1, 'rgba(0,0,0,0.55)');
-    g.fillStyle = sh; g.fillRect(0, 0, 512, 96);
-    g.fillStyle = 'rgba(0,0,0,0.22)';
-    g.fillRect(0, 0, 512, 5); g.fillRect(0, 91, 512, 5);
-    t = new THREE.CanvasTexture(c);
+    t = new THREE.CanvasTexture(chipCanvases(chipColorNum(color), '', false).side);
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.RepeatWrapping;
     t.anisotropy = 4;
@@ -377,11 +297,11 @@ export class CasinoHUD {
       const geo = this.#geo('chip', () => new THREE.CylinderGeometry(0.205, 0.205, 0.092, 64));
       const topTex = this.#chipFaceTex(hex, ch.label ?? '', ch.selected);
       const sideTex = this.#chipSide(hex);
-      const topMat = new THREE.MeshStandardMaterial({
-        map: topTex, roughness: 0.32, metalness: 0.12, envMapIntensity: 0.85,
+      const topMat = new THREE.MeshPhysicalMaterial({
+        map: topTex, roughness: 0.3, metalness: 0.08, clearcoat: 0.45, clearcoatRoughness: 0.28, envMapIntensity: 0.9,
       });
-      const sideMat = new THREE.MeshStandardMaterial({
-        map: sideTex, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.6,
+      const sideMat = new THREE.MeshPhysicalMaterial({
+        map: sideTex, roughness: 0.38, metalness: 0.06, clearcoat: 0.25, clearcoatRoughness: 0.4, envMapIntensity: 0.65,
       });
       const botMat = new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(0.55), roughness: 0.7 });
       if (locked) {
@@ -392,7 +312,7 @@ export class CasinoHUD {
       const mesh = new THREE.Mesh(geo, [sideMat, topMat, botMat]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      mesh.rotation.y = (i * 0.55) % (Math.PI * 2);
+      mesh.rotation.y = (i % 2 ? 0.05 : -0.05);
       mesh.userData = { action: locked ? null : { cs: 'chip', value: ch.value } };
       group.add(mesh);
       // bordo smussato superiore

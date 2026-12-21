@@ -178,6 +178,7 @@ export class Casino3D {
     this.chipTex = new Map();
     this.anims = [];
     this.dealPulse = 0;
+    this.pulseTimes = [];
 
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'casino3d';
@@ -1323,6 +1324,7 @@ export class Casino3D {
       flipFrom: Math.PI / 2,
       flipTo: null,
       flipT: 0,
+      startYaw: (spec.pos.x - this.shoe.x) * 0.22 + (spec.pos.z - this.shoe.z) * 0.08,
     };
   }
 
@@ -1350,9 +1352,11 @@ export class Casino3D {
       seen.add(spec.key);
       const existing = this.cardMap.get(spec.key);
       if (!existing) {
-        const entry = this.#spawnCard(spec, sicilian, startDelay + added * step);
+        const delay = startDelay + added * step;
+        const entry = this.#spawnCard(spec, sicilian, delay);
         this.cardMap.set(spec.key, entry);
         this.anims.push(entry);
+        this.pulseTimes.push(this.time + delay + 0.02);
         added += 1;
         continue;
       }
@@ -1368,6 +1372,7 @@ export class Casino3D {
         this.#applyFace(existing, spec.card, sicilian);
         existing.faceDown = false;
         existing.delay = startDelay + added * step;
+        this.pulseTimes.push(this.time + existing.delay + 0.02);
         existing.start.copy(this.shoe);
         existing.t = 0;
         existing.anim = 'deal';
@@ -1398,6 +1403,7 @@ export class Casino3D {
       if (i >= 0) this.anims.splice(i, 1);
     }
 
+    if (!specs.length) this.pulseTimes.length = 0;
     return { added, total: startDelay + added * step + (added ? 0.45 : 0) };
   }
 
@@ -1407,35 +1413,54 @@ export class Casino3D {
     const color = spec.color ?? 0xc0392b;
     const label = spec.label ?? CHIP_LABELS[color] ?? '';
     const texs = this.#chipTextures(color, label);
-    const geo = new THREE.CylinderGeometry(0.18, 0.18, 0.065, 56);
-    const sideMat = new THREE.MeshStandardMaterial({ map: texs.side, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.6 });
-    const topMat = new THREE.MeshStandardMaterial({ map: texs.top, roughness: 0.34, metalness: 0.12, envMapIntensity: 0.85 });
+    const geo = new THREE.CylinderGeometry(0.18, 0.18, 0.065, 64);
+    const sideMat = new THREE.MeshPhysicalMaterial({
+      map: texs.side, roughness: 0.38, metalness: 0.06, clearcoat: 0.25, clearcoatRoughness: 0.4, envMapIntensity: 0.65,
+    });
+    const topMat = new THREE.MeshPhysicalMaterial({
+      map: texs.top, roughness: 0.3, metalness: 0.08, clearcoat: 0.45, clearcoatRoughness: 0.28, envMapIntensity: 0.9,
+    });
     const bottomMat = new THREE.MeshStandardMaterial({ color, roughness: 0.65 });
     const mesh = new THREE.Mesh(geo, [sideMat, topMat, bottomMat]);
     mesh.castShadow = true;
+    mesh.receiveShadow = true;
 
     const group = new THREE.Group();
     group.add(mesh);
     const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.172, 0.012, 10, 48),
-      new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(1.2), roughness: 0.36, metalness: 0.15 }),
+      new THREE.TorusGeometry(0.172, 0.012, 10, 56),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(1.25), roughness: 0.32, metalness: 0.18 }),
     );
     rim.rotation.x = Math.PI / 2;
     rim.position.y = 0.033;
     group.add(rim);
 
     const pos = new THREE.Vector3(spec.pos.x, spec.pos.y + 0.02, spec.pos.z);
-    group.position.set(pos.x, pos.y + 0.9, pos.z);
-    group.rotation.y = Math.random() * Math.PI;
+    const start = new THREE.Vector3(
+      pos.x + (Math.random() - 0.5) * 0.34,
+      pos.y + 0.95,
+      pos.z + 0.55 + Math.random() * 0.25,
+    );
+    group.position.copy(start);
+    const startRot = Math.random() * Math.PI * 2;
+    const tiltX = (Math.random() - 0.5) * 0.4;
+    const tiltZ = (Math.random() - 0.5) * 0.4;
+    group.rotation.set(tiltX, startRot, tiltZ);
+    group.scale.setScalar(0.86);
     this.scene.add(group);
 
+    const endRot = ((pos.x * 5.3 + pos.y * 9.7 + pos.z * 3.1) % 0.34) - 0.17;
     return {
-      group, mesh, sideMat, topMat, bottomMat, color: null, label: null,
+      group, mesh, sideMat, topMat, bottomMat, color, label,
       key: spec.key,
       target: pos,
+      start,
+      startRot,
+      spin: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 3),
+      tiltX, tiltZ, endRot,
       t: 0,
       delay,
-      dur: 0.34,
+      dur: 0.4,
       anim: 'drop',
     };
   }
@@ -1476,10 +1501,13 @@ export class Casino3D {
   /** Le fiches vincenti restano (keep), le altre volano verso il croupier. */
   clearChips({ toDealer = false, keep = [] } = {}) {
     const keepSet = new Set(keep);
+    let moved = 0;
     for (const [key, entry] of [...this.chipMap]) {
       if (keepSet.has(key)) continue;
       this.#removeChip(key, entry, toDealer);
+      if (toDealer) moved += 1;
     }
+    if (toDealer && moved > 0) this.dealerPulse();
   }
 
   #removeChip(key, entry, toDealer) {
@@ -1489,7 +1517,9 @@ export class Casino3D {
       entry.t = 0;
       entry.delay = 0;
       entry.start = entry.group.position.clone();
-      entry.exitTo = new THREE.Vector3(0.3, 0.25, -2.5);
+      entry.startRot = entry.group.rotation.y;
+      entry.exitSpin = (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 4);
+      entry.exitTo = new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.3, -2.55);
     } else {
       this.scene.remove(entry.group);
       entry.mesh.geometry.dispose();
@@ -1520,32 +1550,41 @@ export class Casino3D {
         if (entry.anim === 'deal') {
           entry.t += dt;
           const p = clamp01(entry.t / entry.dur);
-          const e = easeOutCubic(p);
+          // scivola dallo shoe con una leggera curva e rallenta sul panno
+          const e = 1 - Math.pow(1 - p, 2.4);
           const pos = entry.mesh.position;
           pos.x = lerp(entry.start.x, entry.target.x, e);
           pos.z = lerp(entry.start.z, entry.target.z, e);
-          pos.y = lerp(entry.start.y, entry.target.y, e) + Math.sin(Math.PI * p) * 0.42;
+          const arc = 0.32 + Math.hypot(entry.target.x - entry.start.x, entry.target.z - entry.start.z) * 0.045;
+          pos.y = lerp(entry.start.y, entry.target.y, e) + Math.sin(Math.PI * p) * arc;
           if (entry.faceDown) {
             entry.rotX = Math.PI / 2;
           } else {
-            const fp = clamp01((p - 0.5) / 0.5);
+            const fp = clamp01((p - 0.42) / 0.58);
             entry.rotX = lerp(Math.PI / 2, -Math.PI / 2, easeOutCubic(fp));
           }
           entry.mesh.rotation.x = entry.rotX;
-          entry.mesh.rotation.y = entry.flat * e;
+          entry.mesh.rotation.y = entry.flat * e + (entry.startYaw ?? 0) * (1 - e) + Math.sin(Math.PI * p) * 0.08 * (1 - p);
+          entry.mesh.scale.setScalar(CARD_SCALE * (0.9 + 0.1 * easeOutCubic(clamp01(p * 1.6))));
           if (p >= 1) {
             entry.anim = 'idle';
             entry.mesh.position.copy(entry.target);
             entry.rotX = entry.faceDown ? Math.PI / 2 : -Math.PI / 2;
             entry.mesh.rotation.x = entry.rotX;
             entry.mesh.rotation.y = entry.flat;
+            entry.mesh.scale.setScalar(CARD_SCALE);
           }
         } else if (entry.anim === 'flip') {
-          entry.flipT += dt / 0.45;
+          entry.flipT += dt / 0.42;
           const p = clamp01(entry.flipT);
-          entry.rotX = lerp(entry.flipFrom, entry.flipTo, easeOutCubic(p));
+          const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+          entry.rotX = lerp(entry.flipFrom, entry.flipTo, e);
           entry.mesh.rotation.x = entry.rotX;
-          if (p >= 1) entry.anim = 'idle';
+          entry.mesh.position.y = entry.target.y + Math.sin(Math.PI * p) * 0.13;
+          if (p >= 1) {
+            entry.anim = 'idle';
+            entry.mesh.position.copy(entry.target);
+          }
         }
       } else if (entry.group) {
         // fiche
@@ -1553,23 +1592,47 @@ export class Casino3D {
         if (entry.anim === 'drop') {
           entry.t += dt;
           const p = clamp01(entry.t / entry.dur);
-          const e = easeOutCubic(p);
-          const bounce = p > 0.8 ? Math.sin(((p - 0.8) / 0.2) * Math.PI) * 0.05 : 0;
-          entry.group.position.y = lerp(entry.target.y + 0.9, entry.target.y, e) + bounce;
+          const e = 1 - Math.pow(1 - p, 2.2);
+          const g = entry.group;
+          g.position.x = lerp(entry.start.x, entry.target.x, e);
+          g.position.z = lerp(entry.start.z, entry.target.z, e);
+          if (p <= 0.72) {
+            g.position.y = lerp(entry.start.y, entry.target.y, Math.pow(p / 0.72, 2));
+          } else {
+            const b = (p - 0.72) / 0.28;
+            g.position.y = entry.target.y + Math.abs(Math.sin(b * Math.PI * 2)) * (1 - b) * 0.075;
+          }
+          g.rotation.y = lerp(entry.startRot + entry.spin, entry.endRot, e);
+          g.rotation.x = lerp(entry.tiltX ?? 0, 0, Math.min(1, p * 1.6));
+          g.rotation.z = lerp(entry.tiltZ ?? 0, 0, Math.min(1, p * 1.6));
+          g.scale.setScalar(lerp(0.84, 1, Math.min(1, p * 2.2)));
           if (p >= 1) {
             entry.anim = 'idle';
-            entry.group.position.copy(entry.target);
+            g.position.copy(entry.target);
+            g.rotation.set(0, entry.endRot ?? 0, 0);
+            g.scale.setScalar(1);
           }
+        } else if (entry.anim === 'idle') {
+          const g = entry.group;
+          const k = Math.min(1, dt * 14);
+          g.position.x += (entry.target.x - g.position.x) * k;
+          g.position.y += (entry.target.y - g.position.y) * k;
+          g.position.z += (entry.target.z - g.position.z) * k;
+          g.rotation.x += (0 - g.rotation.x) * k;
+          g.rotation.y += ((entry.endRot ?? 0) - g.rotation.y) * k;
+          g.rotation.z += (0 - g.rotation.z) * k;
         } else if (entry.anim === 'exit') {
-          entry.t += dt / 0.5;
+          entry.t += dt / 0.42;
           const p = clamp01(entry.t);
           const e = easeOutCubic(p);
-          entry.group.position.x = lerp(entry.start.x, entry.exitTo.x, e);
-          entry.group.position.z = lerp(entry.start.z, entry.exitTo.z, e);
-          entry.group.position.y = lerp(entry.start.y, entry.exitTo.y, e) + Math.sin(Math.PI * p) * 0.5;
-          entry.group.scale.setScalar(1 - p * 0.4);
+          const g = entry.group;
+          g.position.x = lerp(entry.start.x, entry.exitTo.x, e);
+          g.position.z = lerp(entry.start.z, entry.exitTo.z, e);
+          g.position.y = lerp(entry.start.y, entry.exitTo.y, e) + Math.sin(Math.PI * p) * 0.62;
+          g.rotation.y = (entry.startRot ?? 0) + (entry.exitSpin ?? 0) * p;
+          g.scale.setScalar(1 - p * 0.45);
           if (p >= 1) {
-            this.scene.remove(entry.group);
+            this.scene.remove(g);
             entry.mesh.geometry.dispose();
             entry.sideMat.dispose();
             entry.topMat.dispose();
@@ -1584,6 +1647,10 @@ export class Casino3D {
     // croupier: respiro, sguardo, battito di ciglia e gesto di pesca
     if (this.dealer) {
       const d = this.dealer;
+      while (this.pulseTimes.length && this.time >= this.pulseTimes[0]) {
+        this.pulseTimes.shift();
+        this.dealPulse = 0.55;
+      }
       this.dealPulse = Math.max(0, this.dealPulse - dt);
       const pulse = this.dealPulse > 0 ? Math.sin((1 - this.dealPulse / 0.55) * Math.PI) : 0;
       const t = this.time;
