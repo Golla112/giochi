@@ -404,7 +404,7 @@ export class CasinoGame {
     this.app.stage.addChild(this.historyRow);
 
     this.chipsY = {
-      blackjack: 978, setteemezzo: 978, baccarat: 1088, roulette: 1180,
+      blackjack: 918, setteemezzo: 918, baccarat: 1088, roulette: 1180,
     }[this.game] ?? 978;
 
     const cardsTable = this.game === 'blackjack' || this.game === 'setteemezzo';
@@ -1741,10 +1741,10 @@ export class CasinoGame {
   #cardControls() {
     const r = this.round;
     if (!r) {
-      if (this.balance < this.minBet) { this.#reloadRow(990); return; }
+      if (this.balance < this.minBet) { this.#reloadRow(1004); return; }
       const cr = this.#cardReady();
       this.#mkBtn({
-        x: 16, y: 1080, w: 688, h: 84, label: 'DISTRIBUISCI',
+        x: 16, y: 1004, w: 688, h: 84, label: 'DISTRIBUISCI',
         sub: cr.ok ? `Puntata ${money(cr.total)}` : (cr.reason === 'funds' ? `Saldo insufficiente · ${money(cr.total)}` : 'Aggiungi le fiches per puntare'),
         fontSize: 24, tone: 'primary', enabled: cr.ok,
         onPress: () => this.#start({}),
@@ -1756,11 +1756,11 @@ export class CasinoGame {
       const cost = r.insurance?.costCents ?? Math.floor(r.betCents / 2);
       const canPay = cost <= this.balance;
       this.#mkBtn({
-        x: 16, y: 1076, w: 339, h: 82, label: 'ASSICURAZIONE', sub: `${money(cost)} · paga 2 a 1`,
+        x: 16, y: 996, w: 339, h: 82, label: 'ASSICURAZIONE', sub: `${money(cost)} · paga 2 a 1`,
         fontSize: 19, tone: 'gold', enabled: canPay, onPress: () => this.#act('insure'),
       });
       this.#mkBtn({
-        x: 365, y: 1076, w: 339, h: 82, label: 'NO', sub: 'rinuncia all\'assicurazione',
+        x: 365, y: 996, w: 339, h: 82, label: 'NO', sub: 'rinuncia all\'assicurazione',
         fontSize: 20, tone: 'ghost', onPress: () => this.#act('noinsure'),
       });
       return;
@@ -1768,41 +1768,41 @@ export class CasinoGame {
 
     if (r.phase === 'player') {
       if (!this.revealed) {
-        this.#mkBtn({ x: 16, y: 1080, w: 688, h: 78, label: 'CARTE IN ARRIVO…', tone: 'dark', enabled: false });
+        this.#mkBtn({ x: 16, y: 1004, w: 688, h: 78, label: 'CARTE IN ARRIVO…', tone: 'dark', enabled: false });
         return;
       }
       const h = r.hands?.[r.activeHand] ?? null;
       const canDouble = Boolean(h) && r.canDouble && h.betCents <= this.balance;
       const canSplit = Boolean(h) && r.canSplit && h.betCents <= this.balance;
       if (this.game === 'blackjack') {
-        this.#mkBtn({ x: 16, y: 1076, w: 339, h: 82, label: 'CARTA', sub: 'pesca una carta', fontSize: 22, tone: 'primary', onPress: () => this.#act('hit') });
-        this.#mkBtn({ x: 365, y: 1076, w: 339, h: 82, label: 'STAI', sub: 'mi fermo qui', fontSize: 22, tone: 'ghost', onPress: () => this.#act('stand') });
+        this.#mkBtn({ x: 16, y: 996, w: 339, h: 82, label: 'CARTA', sub: 'pesca una carta', fontSize: 22, tone: 'primary', onPress: () => this.#act('hit') });
+        this.#mkBtn({ x: 365, y: 996, w: 339, h: 82, label: 'STAI', sub: 'mi fermo qui', fontSize: 22, tone: 'ghost', onPress: () => this.#act('stand') });
         if (r.canDouble || r.canSplit) {
           this.#mkBtn({
-            x: 16, y: 1170, w: 339, h: 62, label: 'RADDOPPIA', sub: `altri ${money(h.betCents)}`, fontSize: 17,
+            x: 16, y: 1088, w: 339, h: 62, label: 'RADDOPPIA', sub: `altri ${money(h.betCents)}`, fontSize: 17,
             tone: 'gold', enabled: canDouble, onPress: () => this.#act('double'),
           });
           this.#mkBtn({
-            x: 365, y: 1170, w: 339, h: 62, label: 'DIVIDI', sub: `altri ${money(h.betCents)}`, fontSize: 17,
+            x: 365, y: 1088, w: 339, h: 62, label: 'DIVIDI', sub: `altri ${money(h.betCents)}`, fontSize: 17,
             tone: 'gold', enabled: canSplit, onPress: () => this.#act('split'),
           });
         }
       } else {
-        this.#mkBtn({ x: 16, y: 1080, w: 339, h: 84, label: 'CARTA', sub: 'pesca una carta', fontSize: 22, tone: 'primary', onPress: () => this.#act('card') });
-        this.#mkBtn({ x: 365, y: 1080, w: 339, h: 84, label: 'STAI', sub: 'mi fermo qui', fontSize: 22, tone: 'ghost', onPress: () => this.#act('stand') });
+        this.#mkBtn({ x: 16, y: 1004, w: 339, h: 84, label: 'CARTA', sub: 'pesca una carta', fontSize: 22, tone: 'primary', onPress: () => this.#act('card') });
+        this.#mkBtn({ x: 365, y: 1004, w: 339, h: 84, label: 'STAI', sub: 'mi fermo qui', fontSize: 22, tone: 'ghost', onPress: () => this.#act('stand') });
       }
       return;
     }
 
     if (!this.revealed) {
-      this.#mkBtn({ x: 16, y: 1080, w: 688, h: 78, label: 'IL BANCO GIOCA…', tone: 'dark', enabled: false });
+      this.#mkBtn({ x: 16, y: 1004, w: 688, h: 78, label: 'IL BANCO GIOCA…', tone: 'dark', enabled: false });
       return;
     }
 
-    if (this.balance < this.minBet) { this.#reloadRow(1000); return; }
+    if (this.balance < this.minBet) { this.#reloadRow(1004); return; }
     const nextReady = this.#cardReady();
     this.#mkBtn({
-      x: 16, y: 1080, w: 688, h: 84, label: 'NUOVA MANO',
+      x: 16, y: 1004, w: 688, h: 84, label: 'NUOVA MANO',
       sub: nextReady.ok ? `Puntata ${money(nextReady.total)}` : 'Aggiungi le fiches per puntare',
       fontSize: 24, tone: 'primary', enabled: nextReady.ok, onPress: () => this.#reset(),
     });

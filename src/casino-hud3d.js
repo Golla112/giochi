@@ -448,7 +448,7 @@ export class CasinoHUD {
       const key = `${a.cs ?? ''}|${a.action ?? ''}|${a.label ?? ''}|${a.sub ?? ''}|${a.style ?? ''}|${a.disabled ? 1 : 0}`;
       const tex = this.#tex(this.btnTex, key, () => this.#buttonCanvas(a), 4);
       const action = a.disabled ? null : { ...a };
-      const sp = this.#sprite(null, bw, bh, action, [cx, 0.28, 3.12], 950 + i, tex);
+      const sp = this.#sprite(null, bw, bh, action, [cx, 0.44, 3.12], 950 + i, tex);
       this.worldGroup.add(sp);
       if (action) this.pickables.push(sp);
     });
