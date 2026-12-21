@@ -60,6 +60,13 @@ export class CasinoHUD {
     this.buttons = []; // bottoni mondo (sprite)
     this.rays = new THREE.Raycaster();
     this.sideTex = new Map();
+    this.faceTex = new Map();
+    this.btnTex = new Map();
+    this.statusTex = new Map();
+    this.geoCache = new Map();
+    this.geoSet = new Set();
+    this.lastSig = '';
+    this.topKey = '';
     this.round = null;
 
     this.worldGroup = new THREE.Group();
@@ -195,8 +202,30 @@ export class CasinoHUD {
 
   /* ── oggetti 3D nel mondo ─────────────────────────────────────────────── */
 
-  #sprite(canvas, w, h, action = null, pos = [0, 0, 0], renderOrder = 900) {
-    const tex = new THREE.CanvasTexture(canvas);
+  #geo(key, make) {
+    let g = this.geoCache.get(key);
+    if (!g) {
+      g = make();
+      this.geoCache.set(key, g);
+      this.geoSet.add(g);
+    }
+    return g;
+  }
+
+  #tex(cache, key, makeCanvasFn, anisotropy = 4) {
+    let t = cache.get(key);
+    if (!t) {
+      t = new THREE.CanvasTexture(makeCanvasFn());
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = anisotropy;
+      t.userData.keep = true;
+      cache.set(key, t);
+    }
+    return t;
+  }
+
+  #sprite(canvas, w, h, action = null, pos = [0, 0, 0], renderOrder = 900, cachedTex = null) {
+    const tex = cachedTex ?? new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
     const mat = new THREE.SpriteMaterial({
@@ -214,13 +243,20 @@ export class CasinoHUD {
     for (const o of [...this.worldGroup.children]) {
       this.worldGroup.remove(o);
       o.traverse?.((n) => {
-        n.geometry?.dispose?.();
+        if (n.geometry && !this.geoSet.has(n.geometry)) n.geometry.dispose?.();
         if (n.material) {
           const mats = Array.isArray(n.material) ? n.material : [n.material];
-          for (const m of mats) { m.map?.dispose?.(); m.dispose?.(); }
+          for (const m of mats) {
+            if (m.map && !m.map.userData?.keep) m.map.dispose?.();
+            m.dispose?.();
+          }
         }
       });
     }
+  }
+
+  #chipFaceTex(color, label, selected) {
+    return this.#tex(this.faceTex, `${color}|${label}|${selected ? 1 : 0}`, () => this.#chipFace(color, label, selected), 8);
   }
 
   #chipFace(color, label, selected) {
@@ -320,6 +356,7 @@ export class CasinoHUD {
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.RepeatWrapping;
     t.anisotropy = 4;
+    t.userData.keep = true;
     this.sideTex.set(color, t);
     return t;
   }
@@ -337,11 +374,8 @@ export class CasinoHUD {
       group.position.set(x, 0.04 + lift, z);
       const hex = ch.color || '#c0392b';
       const color = new THREE.Color(hex);
-      const geo = new THREE.CylinderGeometry(0.205, 0.205, 0.092, 64);
-      const face = this.#chipFace(hex, ch.label ?? '', ch.selected);
-      const topTex = new THREE.CanvasTexture(face);
-      topTex.colorSpace = THREE.SRGBColorSpace;
-      topTex.anisotropy = 8;
+      const geo = this.#geo('chip', () => new THREE.CylinderGeometry(0.205, 0.205, 0.092, 64));
+      const topTex = this.#chipFaceTex(hex, ch.label ?? '', ch.selected);
       const sideTex = this.#chipSide(hex);
       const topMat = new THREE.MeshStandardMaterial({
         map: topTex, roughness: 0.32, metalness: 0.12, envMapIntensity: 0.85,
@@ -363,7 +397,7 @@ export class CasinoHUD {
       group.add(mesh);
       // bordo smussato superiore
       const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(0.196, 0.018, 10, 56),
+        this.#geo('chipRim', () => new THREE.TorusGeometry(0.196, 0.018, 10, 56)),
         new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(1.2), roughness: 0.35, metalness: 0.15 }),
       );
       rim.rotation.x = Math.PI / 2;
@@ -373,7 +407,7 @@ export class CasinoHUD {
       if (!locked) this.pickables.push(mesh);
       if (ch.selected && !locked) {
         const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.24, 0.02, 12, 56),
+          this.#geo('chipRing', () => new THREE.TorusGeometry(0.24, 0.02, 12, 56)),
           new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.95 }),
         );
         ring.rotation.x = Math.PI / 2;
@@ -381,7 +415,7 @@ export class CasinoHUD {
         ring.renderOrder = 20;
         this.worldGroup.add(ring);
         const halo = new THREE.Mesh(
-          new THREE.RingGeometry(0.255, 0.32, 48),
+          this.#geo('chipHalo', () => new THREE.RingGeometry(0.255, 0.32, 48)),
           new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }),
         );
         halo.rotation.x = -Math.PI / 2;
@@ -407,7 +441,7 @@ export class CasinoHUD {
       const col = active ? 0xffd36a : used ? 0x35e0ff : 0xcfe6da;
       const op = active ? 0.95 : used ? 0.7 : 0.4;
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.245, active ? 0.02 : 0.013, 12, 56),
+        this.#geo(active ? 'spotRingA' : 'spotRing', () => new THREE.TorusGeometry(0.245, active ? 0.02 : 0.013, 12, 56)),
         new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false }),
       );
       ring.rotation.x = Math.PI / 2;
@@ -416,7 +450,7 @@ export class CasinoHUD {
       this.worldGroup.add(ring);
       if (active) {
         const halo = new THREE.Mesh(
-          new THREE.RingGeometry(0.26, 0.34, 48),
+          this.#geo('spotHalo', () => new THREE.RingGeometry(0.26, 0.34, 48)),
           new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false }),
         );
         halo.rotation.x = -Math.PI / 2;
@@ -426,7 +460,7 @@ export class CasinoHUD {
       }
       // area trasparente per selezionare la casella con il mouse
       const hit = new THREE.Mesh(
-        new THREE.CircleGeometry(0.32, 24),
+        this.#geo('spotHit', () => new THREE.CircleGeometry(0.32, 24)),
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
       );
       hit.rotation.x = -Math.PI / 2;
@@ -491,15 +525,23 @@ export class CasinoHUD {
       const bh = bw * (150 / 480);
       const cx = x + bw / 2;
       x += bw + gap;
-      const canvas = this.#buttonCanvas(a);
+      const key = `${a.cs ?? ''}|${a.action ?? ''}|${a.label ?? ''}|${a.sub ?? ''}|${a.style ?? ''}|${a.disabled ? 1 : 0}`;
+      const tex = this.#tex(this.btnTex, key, () => this.#buttonCanvas(a), 4);
       const action = a.disabled ? null : { ...a };
-      const sp = this.#sprite(canvas, bw, bh, action, [cx, 0.28, 3.12], 950 + i);
+      const sp = this.#sprite(null, bw, bh, action, [cx, 0.28, 3.12], 950 + i, tex);
       this.worldGroup.add(sp);
       if (action) this.pickables.push(sp);
     });
   }
 
   #buildStatus(st) {
+    const key = `${st.status?.title ?? ''}|${st.status?.sub ?? ''}|${st.status?.tone ?? ''}`;
+    const tex = this.#tex(this.statusTex, key, () => this.#statusCanvas(st), 4);
+    const sp = this.#sprite(null, 4.25, 4.25 * (210 / 1200), null, [0, 2.46, -2.30], 900, tex);
+    this.worldGroup.add(sp);
+  }
+
+  #statusCanvas(st) {
     const w = 1200, h = 210;
     const c = makeCanvas(w, h);
     const g = c.getContext('2d');
@@ -530,11 +572,13 @@ export class CasinoHUD {
       g.font = `700 ${sSize}px "Segoe UI", system-ui, sans-serif`;
       g.fillText(sub, w / 2, 148);
     }
-    const sp = this.#sprite(c, 4.25, 4.25 * (h / w), null, [0, 2.46, -2.30], 900);
-    this.worldGroup.add(sp);
+    return c;
   }
 
   update(state) {
+    const sig = JSON.stringify({ ...state, muted: state.muted, balanceText: state.balanceText });
+    if (sig === this.lastSig) return;
+    this.lastSig = sig;
     this.state = state;
     this.pickables = [];
     this.#disposeWorld();
@@ -542,7 +586,11 @@ export class CasinoHUD {
     this.#buildChips(state);
     this.#buildButtons(state);
     this.#buildStatus(state);
-    this.#drawTopHud();
+    const topKey = `${state.gameTitle ?? ''}|${state.balanceText ?? ''}|${state.muted ? 1 : 0}`;
+    if (topKey !== this.topKey) {
+      this.topKey = topKey;
+      this.#drawTopHud();
+    }
   }
 
   /* ── selezione con il mouse ───────────────────────────────────────────── */

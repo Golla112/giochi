@@ -19,8 +19,8 @@ const DECKS = 8;
 const value = (c) => (c.r === 'A' ? 1 : ['10', 'J', 'Q', 'K'].includes(c.r) ? 0 : Number(c.r));
 export const baccaratTotal = (cards) => cards.reduce((s, c) => s + value(c), 0) % 10;
 
-export function playBaccarat({ rand32, bets }) {
-  const deck = shuffle(standardDeck(DECKS), rand32);
+export function playBaccarat({ rand32, deck: shoeDeck = null, bets }) {
+  const deck = shoeDeck ?? shuffle(standardDeck(DECKS), rand32);
   const player = [draw(deck), draw(deck)];
   const banker = [draw(deck), draw(deck)];
 

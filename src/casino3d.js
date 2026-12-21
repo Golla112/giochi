@@ -188,7 +188,7 @@ export class Casino3D {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
     this.renderer.setSize(width, height, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -349,7 +349,7 @@ export class Casino3D {
     const key = new THREE.DirectionalLight(0xfff1dc, 2.5);
     key.position.set(2.6, 8.6, 6.4);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.near = 1;
     key.shadow.camera.far = 26;
     key.shadow.camera.left = -6.5;
@@ -1215,7 +1215,6 @@ export class Casino3D {
       emissive: 0xffffff,
       emissiveMap: frontTex,
       emissiveIntensity: 0.16,
-      transparent: true,
       alphaTest: 0.35,
       roughness: 0.42,
       clearcoat: 0.35,
@@ -1224,7 +1223,6 @@ export class Casino3D {
     });
     const back = new THREE.MeshPhysicalMaterial({
       map: this.#backTexture(sicilian),
-      transparent: true,
       alphaTest: 0.35,
       roughness: 0.5,
       clearcoat: 0.3,
@@ -1247,7 +1245,7 @@ export class Casino3D {
       target: new THREE.Vector3(spec.pos.x, spec.pos.y, spec.pos.z),
       flat: spec.flat ?? 0,
       delay,
-      dur: 0.42,
+      dur: 0.34,
       t: 0,
       anim: 'deal',
       faceDown: hidden,
@@ -1339,7 +1337,7 @@ export class Casino3D {
 
   #spawnChip(spec, delay) {
     const color = spec.color ?? 0xc0392b;
-    const label = CHIP_LABELS[color] ?? '';
+    const label = spec.label ?? CHIP_LABELS[color] ?? '';
     const texs = this.#chipTextures(color, label);
     const geo = new THREE.CylinderGeometry(0.18, 0.18, 0.065, 56);
     const sideMat = new THREE.MeshStandardMaterial({ map: texs.side, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.6 });
@@ -1364,7 +1362,7 @@ export class Casino3D {
     this.scene.add(group);
 
     return {
-      group, mesh, sideMat, topMat, bottomMat, color: null,
+      group, mesh, sideMat, topMat, bottomMat, color: null, label: null,
       key: spec.key,
       target: pos,
       t: 0,
@@ -1389,9 +1387,11 @@ export class Casino3D {
       }
       existing.target.set(spec.pos.x, spec.pos.y + 0.02, spec.pos.z);
       const color = spec.color ?? 0xc0392b;
-      if (existing.color !== color) {
+      const label = spec.label ?? CHIP_LABELS[color] ?? '';
+      if (existing.color !== color || existing.label !== label) {
         existing.color = color;
-        const texs = this.#chipTextures(color, CHIP_LABELS[color] ?? '');
+        existing.label = label;
+        const texs = this.#chipTextures(color, label);
         existing.sideMat.map = texs.side;
         existing.topMat.map = texs.top;
         existing.sideMat.needsUpdate = true;
@@ -1763,7 +1763,7 @@ function sculptHeadGeometry() {
 // capelli: calotta aderente su tutta la testa con attaccatura naturale
 // (fronte, tempie, sopra le orecchie, nuca), basette, riga laterale e ciuffo
 function hairGeometry() {
-  const geo = new THREE.SphereGeometry(1, 180, 120);
+  const geo = new THREE.SphereGeometry(1, 128, 84);
   const pos = geo.attributes.position;
   const v = new THREE.Vector3();
   const partAz = 0.56; // riga laterale più marcata

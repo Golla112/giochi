@@ -46,10 +46,10 @@ const sameValue = (a, b) => cardPoints(a) === cardPoints(b);
 /** Assicurazione: metà della puntata originale. */
 export const insuranceAmount = (betCents) => Math.max(1, Math.floor(betCents / 2));
 
-export function createBlackjack({ rand32, betCents, spots = null, firstPlay = false }) {
+export function createBlackjack({ rand32, deck: shoeDeck = null, betCents, spots = null, firstPlay = false }) {
   const stakes = (Array.isArray(spots) && spots.length ? spots : [betCents]).slice(0, 3);
   const totalBet = stakes.reduce((s, v) => s + v, 0);
-  const deck = shuffle(standardDeck(DECKS), rand32);
+  const deck = shoeDeck ?? shuffle(standardDeck(DECKS), rand32);
   const state = {
     game: 'blackjack',
     phase: 'player',

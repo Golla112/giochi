@@ -841,27 +841,46 @@ export class CasinoGame {
         const stack = this.spotStacks[s] ?? [];
         if (!stack.length) continue;
         const pos = this.#spotWorld(s);
-        stack.forEach((v, k) => {
-          specs.push({
-            key: `${g}:spot:${s}:${k}`,
-            pos: { x: pos.x, y: 0.04 + k * 0.065, z: pos.z },
-            color: chipColor(v),
-          });
-        });
+        specs.push(...this.#stackSpecs(stack, pos, `${g}:spot:${s}`));
       }
       return specs;
     }
     if (this.game === 'baccarat') {
       return ['player', 'banker', 'tie']
         .filter((k) => this.placed[k] > 0)
-        .map((k) => ({ key: `${g}:bc:${k}`, pos: baccaratSpot(k), color: chipColor(this.placed[k]) }));
+        .map((k) => ({
+          key: `${g}:bc:${k}`, pos: baccaratSpot(k), color: chipColor(this.placed[k]),
+          label: chipLabel(this.placed[k]).replace(' €', ''),
+        }));
     }
     if (this.game === 'roulette') {
       return this.bets.map((b) => ({
         key: `${g}:rc:${b.type}:${b.key}`, pos: rouletteSpot(b), color: chipColor(b.stakeCents),
+        label: chipLabel(b.stakeCents).replace(' €', ''),
       }));
     }
     return [];
+  }
+
+  /** Fiches da mostrare per una casella: al massimo 6 in pila, le più basse
+   *  si fondono in un'unica fiche con il totale, così la pila non sale troppo. */
+  #stackSpecs(stack, pos, prefix, max = 6) {
+    let chips = stack.map((v) => ({ value: v, label: chipLabel(v).replace(' €', ''), color: chipColor(v) }));
+    if (chips.length > max) {
+      const keep = chips.slice(-(max - 1));
+      const rest = chips.slice(0, chips.length - (max - 1));
+      const sum = rest.reduce((a, c) => a + c.value, 0);
+      chips = [
+        { value: sum, label: chipLabel(sum).replace(' €', ''), color: chipColor(sum) },
+        ...keep,
+      ];
+    }
+    return chips.map((c, k) => ({
+      key: `${prefix}:${k}`,
+      pos: { x: pos.x, y: 0.04 + k * 0.065, z: pos.z },
+      color: c.color,
+      label: c.label,
+    }));
   }
 
   #syncChipSpecsFor(round) {
@@ -881,6 +900,7 @@ export class CasinoGame {
           key: `${g}:rcard:${i}`,
           pos: { x: pos.x, y: 0.04 + k * 0.065, z: pos.z },
           color: chipColor(stake),
+          label: chipLabel(stake).replace(' €', ''),
         });
       });
       return specs;
@@ -888,11 +908,15 @@ export class CasinoGame {
     if (round.game === 'baccarat') {
       return round.bets
         .filter((b) => b.stakeCents > 0)
-        .map((b) => ({ key: `${g}:bc:${b.on}`, pos: baccaratSpot(b.on), color: chipColor(b.stakeCents) }));
+        .map((b) => ({
+          key: `${g}:bc:${b.on}`, pos: baccaratSpot(b.on), color: chipColor(b.stakeCents),
+          label: chipLabel(b.stakeCents).replace(' €', ''),
+        }));
     }
     if (round.game === 'roulette') {
       return round.bets.map((b) => ({
         key: `${g}:rc:${b.type}:${b.key}`, pos: rouletteSpot(b), color: chipColor(b.stakeCents),
+        label: chipLabel(b.stakeCents).replace(' €', ''),
       }));
     }
     return [];
@@ -923,8 +947,8 @@ export class CasinoGame {
           });
         });
       });
-      const res = this.c3d?.syncCards(specs, { sicilian: false, step: 0.16, startDelay: 0.08 }) ?? { added: 0, total: 0 };
-      this.#dealTicks(res, 0.16, 0.08);
+      const res = this.c3d?.syncCards(specs, { sicilian: false, step: 0.12, startDelay: 0.05 }) ?? { added: 0, total: 0 };
+      this.#dealTicks(res, 0.12, 0.05);
       return res;
     }
 
@@ -941,8 +965,8 @@ export class CasinoGame {
           });
         });
       }
-      const res = this.c3d?.syncCards(specs, { sicilian: false, step: 0.24, startDelay: 0.1 }) ?? { added: 0, total: 0 };
-      this.#dealTicks(res, 0.24, 0.1);
+      const res = this.c3d?.syncCards(specs, { sicilian: false, step: 0.15, startDelay: 0.06 }) ?? { added: 0, total: 0 };
+      this.#dealTicks(res, 0.15, 0.06);
       return res;
     }
 
@@ -967,8 +991,8 @@ export class CasinoGame {
           });
         });
       });
-      const res = this.c3d?.syncCards(specs, { sicilian: true, step: 0.2, startDelay: 0.08 }) ?? { added: 0, total: 0 };
-      this.#dealTicks(res, 0.2, 0.08);
+      const res = this.c3d?.syncCards(specs, { sicilian: true, step: 0.13, startDelay: 0.05 }) ?? { added: 0, total: 0 };
+      this.#dealTicks(res, 0.13, 0.05);
       return res;
     }
 
@@ -1009,8 +1033,8 @@ export class CasinoGame {
       this.phase = 'settled';
       this.revealed = false;
       this.c3d?.showWinningSpot?.(null);
-      this.c3d?.spinWheel(round.pocket, 3.4);
-      this.revealAt = this.time + 3.95;
+      this.c3d?.spinWheel(round.pocket, 2.6);
+      this.revealAt = this.time + 3.05;
       this.#render();
       return;
     }

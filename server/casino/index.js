@@ -10,6 +10,7 @@
 import { httpError } from '../errors.js';
 import { config } from '../config.js';
 import { createRng } from '../game/rng.js';
+import { shuffle, sicilianDeck, standardDeck } from './cards.js';
 import {
   applyBlackjackAction, blackjackExtraCost, blackjackView, createBlackjack,
 } from './blackjack.js';
@@ -38,7 +39,7 @@ export const CASINO_GAMES = [
     maxBetCents: 5000,
     maxTotalCents: 15000,
     rules: [
-      '6 mazzi da 52 carte, mescolati a ogni mano.',
+      'Scarpa da 6 mazzi da 52 carte: le carte escono in sequenza e si rimescola solo quando mancano poche carte.',
       'Puoi piazzare fiches su 1, 2 o 3 caselle: ognuna è una mano separata contro lo stesso banco.',
       'Il banco sta su tutte le 17, anche morbide.',
       'Con un Asso o un 10 scoperto il banco controlla subito il blackjack: se ce l\'ha, la mano finisce.',
@@ -62,7 +63,7 @@ export const CASINO_GAMES = [
     maxBetCents: 5000,
     maxTotalCents: 15000,
     rules: [
-      '8 mazzi. Giocatore e Banco ricevono due carte; 10 e figure valgono 0, l\'asso 1.',
+      'Scarpa da 8 mazzi: le carte escono in sequenza e si rimescola solo vicino al taglio. Giocatore e Banco ricevono due carte; 10 e figure valgono 0, l\'asso 1.',
       'Conta solo l\'ultima cifra del totale. Con 8 o 9 (naturale) nessuno pesca.',
       'Giocatore pesca con 0-5 e sta con 6-7. Banco pesca con 0-2; con 3-6 dipende dalla terza carta del Giocatore; con 7 sta.',
       'Vince il giocatore paga 1 a 1. Vince il banco paga 1 a 1 meno il 5% di commissione (19 su 20).',
@@ -103,7 +104,7 @@ export const CASINO_GAMES = [
     maxBetCents: 5000,
     maxTotalCents: 15000,
     rules: [
-      'Mazzo siciliano da 40 carte: Denari, Coppe, Spade e Bastoni.',
+      'Scarpa con mazzo siciliano da 40 carte (Denari, Coppe, Spade e Bastoni): le carte escono in sequenza e si rimescola vicino al taglio.',
       'Puoi piazzare fiches su 1, 2 o 3 caselle: ognuna è una mano separata contro lo stesso banco.',
       'I numeri da 1 a 7 valgono il loro numero; Fante, Cavallo e Re valgono mezzo punto.',
       'Il Re di Denari è la matta: da sola vale mezzo punto; con altre carte prende il valore più alto senza superare 7,5.',
@@ -137,8 +138,28 @@ export class CasinoService {
     this.store = store;
     /** Round in corso, per sessione. Un solo round aperto per volta. */
     this.rounds = new Map();
-    /** Contatore per derivare uno stream RNG nuovo a ogni mano. */
+    /** Contatore per derivare uno stream RNG nuovo a ogni mescolata. */
     this.counter = new Map();
+    /** Scarpe (mazzi già mescolati) per sessione e gioco: le carte si pescano
+     *  in sequenza e si rimette solo quando restano poche carte (cut card). */
+    this.shoes = new Map();
+  }
+
+  /** Restituisce la scarpa della sessione, rimescolando solo al taglio. */
+  #shoe(sessionId, session, game) {
+    const conf = {
+      blackjack: { make: () => standardDeck(6), cut: 78 },
+      baccarat: { make: () => standardDeck(8), cut: 26 },
+      setteemezzo: { make: () => sicilianDeck(), cut: 24 },
+    }[game];
+    if (!conf) return null;
+    const key = `${sessionId}:${game}`;
+    let shoe = this.shoes.get(key);
+    if (!shoe || shoe.length < conf.cut) {
+      shoe = shuffle(conf.make(), this.#rng(sessionId, session));
+      this.shoes.set(key, shoe);
+    }
+    return shoe;
   }
 
   #rng(sessionId, session) {
@@ -210,8 +231,6 @@ export class CasinoService {
     const { session, player } = await this.store.load(sessionId);
     if (session.game !== game) throw httpError(400, 'Questa sessione appartiene a un altro gioco');
 
-    const firstPlay = await this.store.casinoFirstPlay(sessionId, game);
-
     const active = this.rounds.get(sessionId);
     if (active && active.phase !== 'settled') {
       throw httpError(409, 'C\'è già una mano in corso: finiscila prima', 'ROUND_ACTIVE');
@@ -233,17 +252,20 @@ export class CasinoService {
       debit = spots.reduce((s, v) => s + v, 0);
       if (debit > def.maxTotalCents) throw httpError(400, `Puntata totale massima ${def.maxTotalCents / 100} €`);
       if (debit > player.balanceCents) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
+      const firstPlay = await this.store.casinoFirstPlay(sessionId, game);
       await this.#debit(sessionId, debit);
+      const shoe = this.#shoe(sessionId, session, game);
       state = game === 'blackjack'
-        ? createBlackjack({ rand32, betCents: debit, spots, firstPlay })
-        : createSetteMezzo({ rand32, betCents: debit, spots, firstPlay });
+        ? createBlackjack({ rand32, deck: shoe, betCents: debit, spots, firstPlay })
+        : createSetteMezzo({ rand32, deck: shoe, betCents: debit, spots, firstPlay });
     } else if (game === 'baccarat') {
       const bets = this.#cleanBets(body?.bets, def, ['player', 'banker', 'tie']);
       debit = bets.reduce((s, b) => s + b.stakeCents, 0);
       if (debit > def.maxTotalCents) throw httpError(400, `Puntata totale massima ${def.maxTotalCents / 100} €`);
       if (debit > player.balanceCents) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
+      const firstPlay = await this.store.casinoFirstPlay(sessionId, game);
       await this.#debit(sessionId, debit);
-      state = playBaccarat({ rand32, bets });
+      state = playBaccarat({ rand32, bets, deck: this.#shoe(sessionId, session, game) });
       state.firstPlay = firstPlay;
       if (firstPlay) {
         for (const b of state.bets) { b.result = 'lose'; b.winCents = 0; }
@@ -259,6 +281,7 @@ export class CasinoService {
       debit = bets.reduce((s, b) => s + b.stakeCents, 0);
       if (debit > def.maxTotalCents) throw httpError(400, `Puntata totale massima ${def.maxTotalCents / 100} €`);
       if (debit > player.balanceCents) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
+      const firstPlay = await this.store.casinoFirstPlay(sessionId, game);
       await this.#debit(sessionId, debit);
       state = spinRoulette({ rand32, bets });
       state.firstPlay = firstPlay;
