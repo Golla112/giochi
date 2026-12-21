@@ -24,13 +24,24 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 
+// Origini autorizzate a mostrare i giochi in iframe (il sito dello sportsbook).
+// Oltre alle origini di default si possono aggiungere altre con EMBED_ORIGINS
+// (separate da virgole o spazi, sintassi CSP).
+const EMBED_ANCESTORS = Array.from(new Set([
+  "'self'",
+  'https://bigbet365.vercel.app',
+  'https://*.vercel.app',
+  'http://localhost:*',
+  'http://127.0.0.1:*',
+  ...(process.env.EMBED_ORIGINS ?? '').split(/[\s,]+/).filter(Boolean),
+])).join(' ');
+
 // ── Header di sicurezza ──────────────────────────────────────────────────────
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'");
+  res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors ${EMBED_ANCESTORS}; base-uri 'self'; form-action 'self'`);
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
