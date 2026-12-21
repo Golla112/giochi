@@ -248,6 +248,12 @@ html[data-theme="frutti"] body {
 
 #stage.hidden { display: none; }
 
+/* Sul desktop il gioco riempie lo schermo: niente angoli tondi né ombra. */
+html[data-layout="wide"] #stage canvas {
+  border-radius: 0;
+  box-shadow: none;
+}
+
 #stage canvas {
   display: block;
   border-radius: 14px;

@@ -21,6 +21,7 @@ import { api, newKey } from './api.js';
 import { openModal, paytableHtml } from './paytable.js';
 import { asset } from './assets.js';
 import { bridge } from './bridge.js';
+import { layout } from './layout.js';
 
 const short = (label) => label.replace(/\s*\([^)]*\)\s*$/, '');
 
@@ -141,9 +142,15 @@ export class SlotGame {
     base.rect(0, 0, STAGE.w, STAGE.h).fill({ color: 0x080304 });
     this.app.stage.addChild(base);
 
+    // Copertura proporzionale: l'immagine riempie tutto lo stage senza
+    // stirarsi (in orizzontale viene ritagliata ai lati).
     const bg = new Sprite(this.chrome.bg);
-    bg.width = STAGE.w;
-    bg.height = STAGE.h;
+    const tw = this.chrome.bg.width || STAGE.w;
+    const th = this.chrome.bg.height || STAGE.h;
+    const s = Math.max(STAGE.w / tw, STAGE.h / th);
+    bg.width = tw * s;
+    bg.height = th * s;
+    bg.position.set((STAGE.w - bg.width) / 2, (STAGE.h - bg.height) / 2);
     this.app.stage.addChild(bg);
   }
 
@@ -153,7 +160,8 @@ export class SlotGame {
     let h = BOX.logo.h;
     let w = h * ratio;
     // Largo al massimo quanto basta a non finire sotto i tasti tondi.
-    const maxW = STAGE.w - 180;
+    const logoCx = BOX.logo.cx ?? STAGE.w / 2;
+    const maxW = Math.min(STAGE.w - 180, BOX.logo.cx !== undefined ? 520 : STAGE.w - 180);
     if (w > maxW) {
       w = maxW;
       h = w / ratio;
@@ -161,7 +169,7 @@ export class SlotGame {
     title.width = w;
     title.height = h;
     title.anchor.set(0.5);
-    title.position.set(STAGE.w / 2, BOX.logo.y + BOX.logo.h / 2);
+    title.position.set(logoCx, BOX.logo.y + BOX.logo.h / 2);
     this.app.stage.addChild(title);
 
     const { back, mute } = BOX.header;
@@ -190,6 +198,7 @@ export class SlotGame {
   #buildMachine() {
     const frame = new Sprite(this.chrome.frame);
     frame.position.set(BOX.frame.x, BOX.frame.y);
+    if (layout.wide) frame.scale.set(layout.frameScale);
     this.app.stage.addChild(frame);
 
     this.reels = new Reels({
@@ -220,7 +229,9 @@ export class SlotGame {
     const perRow = Math.ceil(n / rows);
     const gap = 6;
     const h = 26;
-    const w = Math.floor(Math.min(rows === 1 ? 92 : 62, (BOX.msg.w - gap * (perRow - 1)) / perRow));
+    const limitW = BOX.chips.w ?? BOX.msg.w;
+    const cx = BOX.chips.cx ?? STAGE.w / 2;
+    const w = Math.floor(Math.min(rows === 1 ? 92 : 62, (limitW - gap * (perRow - 1)) / perRow));
     const blockH = rows * h + (rows - 1) * gap;
     const blockY = BOX.chips.y + (BOX.chips.h - blockH) / 2;
     this.chips = [];
@@ -230,7 +241,7 @@ export class SlotGame {
       const count = Math.min(perRow, n - row * perRow);
       const inRow = i % perRow;
       const total = count * w + gap * (count - 1);
-      const x0 = (STAGE.w - total) / 2;
+      const x0 = cx - total / 2;
 
       const chip = new Container();
       chip.position.set(x0 + inRow * (w + gap), blockY + row * (h + gap));
@@ -315,9 +326,11 @@ export class SlotGame {
 
   #buildFields() {
     const f = BOX.fields;
+    const cy = f.credit.y ?? f.y;
+    const by = f.bet.y ?? f.y;
 
     const creditRoot = new Container();
-    creditRoot.position.set(f.credit.x, f.y);
+    creditRoot.position.set(f.credit.x, cy);
     this.app.stage.addChild(creditRoot);
 
     const cg = new Graphics();
@@ -327,7 +340,7 @@ export class SlotGame {
       size: 12, fill: this.theme.textDim, weight: '800', letterSpacing: 2, shadow: false,
     });
     creditLabel.anchor.set(0, 1);
-    creditLabel.position.set(f.credit.x, f.y - 5);
+    creditLabel.position.set(f.credit.x, cy - 5);
     this.app.stage.addChild(creditLabel);
 
     this.balanceText = makeText(money(this.balance), {
@@ -338,7 +351,7 @@ export class SlotGame {
     creditRoot.addChild(this.balanceText);
 
     const betRoot = new Container();
-    betRoot.position.set(f.bet.x, f.y);
+    betRoot.position.set(f.bet.x, by);
     this.app.stage.addChild(betRoot);
 
     const bg = new Graphics();
@@ -348,7 +361,7 @@ export class SlotGame {
       size: 12, fill: this.theme.textDim, weight: '800', letterSpacing: 2, shadow: false,
     });
     betLabel.anchor.set(0, 1);
-    betLabel.position.set(f.bet.x, f.y - 5);
+    betLabel.position.set(f.bet.x, by - 5);
     this.app.stage.addChild(betLabel);
 
     this.betText = makeText(money(this.bet), {
@@ -364,7 +377,7 @@ export class SlotGame {
       fill: this.theme.panel, stroke: this.theme.goldLight, textColor: this.theme.goldLight,
       onPress: () => this.#changeBet(-1),
     });
-    this.minusButton.position.set(f.bet.x + 8, f.y + (f.h - step) / 2);
+    this.minusButton.position.set(f.bet.x + 8, by + (f.h - step) / 2);
     this.app.stage.addChild(this.minusButton);
 
     this.plusButton = new Button({
@@ -372,7 +385,7 @@ export class SlotGame {
       fill: this.theme.panel, stroke: this.theme.goldLight, textColor: this.theme.goldLight,
       onPress: () => this.#changeBet(1),
     });
-    this.plusButton.position.set(f.bet.x + f.bet.w - step - 8, f.y + (f.h - step) / 2);
+    this.plusButton.position.set(f.bet.x + f.bet.w - step - 8, by + (f.h - step) / 2);
     this.app.stage.addChild(this.plusButton);
   }
 
@@ -384,7 +397,7 @@ export class SlotGame {
       fill: this.theme.panel, stroke: this.theme.goldLight, textColor: this.theme.goldLight,
       onPress: () => this.#openInfo(),
     });
-    this.paytableButton.position.set(b.paytable.x, b.y);
+    this.paytableButton.position.set(b.paytable.x, b.paytable.y ?? b.y);
     this.app.stage.addChild(this.paytableButton);
 
     this.autoButton = new Button({
@@ -392,7 +405,7 @@ export class SlotGame {
       fill: this.theme.start, stroke: this.theme.startEdge, textColor: 0xffffff,
       onPress: () => this.#toggleAuto(),
     });
-    this.autoButton.position.set(b.auto.x, b.y);
+    this.autoButton.position.set(b.auto.x, b.auto.y ?? b.y);
     this.app.stage.addChild(this.autoButton);
 
     const st = BOX.start;

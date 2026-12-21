@@ -28,6 +28,7 @@ import {
 } from './casino-art.js';
 import { sicilianCardImage, sicilianBackImage } from './sicilian-cards.js';
 import { frenchCardImage, frenchBackImage } from './french-cards.js';
+import { STAGE } from './config.js';
 
 /** Ingrandimento delle carte sul tavolo: facce più grandi e leggibili. */
 const CARD_SCALE = 1.38;
@@ -244,7 +245,7 @@ export class Casino3D {
 
   place(canvasRect) {
     if (!canvasRect) return;
-    const k = canvasRect.width / 720;
+    const k = canvasRect.width / STAGE.w;
     const v = this.view;
     Object.assign(this.canvas.style, {
       left: `${canvasRect.left + v.x * k}px`,

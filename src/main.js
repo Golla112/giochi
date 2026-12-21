@@ -2,6 +2,7 @@ import { Application } from 'pixi.js';
 
 import './style.css';
 import { STAGE } from './config.js';
+import { applyLayout, layout } from './layout.js';
 import { api } from './api.js';
 import { audio } from './audio.js';
 import { SlotGame } from './game.js';
@@ -24,7 +25,7 @@ function fit() {
   const canvas = app.canvas;
   if (!canvas) return;
   const rect = stageEl.getBoundingClientRect();
-  const pad = window.innerWidth < 720 ? 0 : 24;
+  const pad = layout.wide ? 0 : window.innerWidth < 720 ? 0 : 24;
   const scale = Math.min((rect.width - pad) / STAGE.w, (rect.height - pad) / STAGE.h);
   canvas.style.width = `${Math.floor(STAGE.w * scale)}px`;
   canvas.style.height = `${Math.floor(STAGE.h * scale)}px`;
@@ -87,6 +88,10 @@ async function openGame(id, launchSession = null) {
   try {
     const session = launchSession ?? (await api.restoreOrCreate(id));
     const kind = session.game?.kind;
+    // Layout: su schermi larghi il gioco riempie tutto lo spazio in orizzontale.
+    applyLayout(kind === 'virtual' ? 'virtual' : kind === 'casino' ? 'casino' : 'slot', stageEl.getBoundingClientRect());
+    app.renderer.resize(STAGE.w, STAGE.h);
+    fit();
     // sette e mezzo: carica prima le scansioni delle carte siciliane ufficiali
     if (kind === 'casino' && (id === 'setteemezzo' || entry?.theme === 'setteemezzo')) {
       await loadSicilianCards();
