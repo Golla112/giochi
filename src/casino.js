@@ -16,7 +16,7 @@ import { Button, ChipButton, makeText } from './ui.js';
 import { audio } from './audio.js';
 import { api } from './api.js';
 import { bridge } from './bridge.js';
-import { Casino3D, rouletteSpot, baccaratSpot } from './casino3d.js';
+import { Casino3D, rouletteSpot, baccaratSpot, feltWorld } from './casino3d.js';
 import {
   buildSlipHtml, baccaratLabel, baccaratOdds, rouletteLabel, rouletteMarket, rouletteOdds,
 } from './betslip.js';
@@ -148,7 +148,7 @@ export class CasinoGame {
     this.#buildShell();
     this.#mount3D();
     this.#buildHud();
-    this.#buildSlip();
+    this.#bind3dInput();
 
     this._tick = (ticker) => {
       const dt = Math.min(80, ticker.deltaMS) / 1000;
@@ -171,6 +171,10 @@ export class CasinoGame {
       if (this._slipClick) this.slipEl.removeEventListener('click', this._slipClick);
       this.slipEl.remove();
       this.slipEl = null;
+    }
+    if (this._hudDown && this.app?.canvas) {
+      this.app.canvas.removeEventListener('pointerdown', this._hudDown);
+      this.app.canvas.removeEventListener('pointermove', this._hudMove);
     }
     clearInterval(this._placeTimer);
     this.c3d?.destroy();
@@ -206,14 +210,7 @@ export class CasinoGame {
     const px = wide ? layout.panelX + layout.panelW / 2 : STAGE.w / 2;
     const bg = new Graphics();
     if (wide) {
-      // Desktop: tavolo 3D a schermo intero, barra alta trasparente sopra la grafica.
-      bg.rect(0, 0, STAGE.w, 84).fill({ color: 0x09060f, alpha: 0.66 });
-      bg.rect(0, 0, STAGE.w, 26).fill({ color: 0xffffff, alpha: 0.025 });
-      bg.rect(0, 82, STAGE.w, 2).fill({ color: C.gold, alpha: 0.5 });
-      bg.rect(0, 84, STAGE.w, 1).fill({ color: 0x000000, alpha: 0.45 });
-      // Sfumatura in basso per staccare la grafica dal bordo dello schermo.
-      bg.rect(0, STAGE.h - 70, STAGE.w, 70)
-        .fill({ color: 0x05030a, alpha: 0.22 });
+      // Desktop: tutta l'interfaccia è disegnata dentro la scena 3D.
     } else {
       bg.rect(0, 0, STAGE.w, BOX.view.y).fill({ color: C.bg });
       bg.rect(0, BOX.view.y + BOX.view.h, STAGE.w, STAGE.h - BOX.view.y - BOX.view.h).fill({ color: C.bg });
@@ -235,16 +232,19 @@ export class CasinoGame {
       onPress: () => { audio.play('click'); this.onExit?.(); },
     });
     this.backButton.position.set(BOX.back.x, BOX.back.y);
+    this.backButton.visible = !wide;
     this.app.stage.addChild(this.backButton);
 
     const brand = makeText(TITLES[this.game] ?? 'CASINÒ', { size: 26, fill: 0xffe4a6, weight: '800', letterSpacing: 1.8, shadow: false });
     brand.anchor.set(0, 0.5);
     brand.position.set(82, 34);
+    brand.visible = !wide;
     this.app.stage.addChild(brand);
 
     const sub = makeText(SUBS[this.game] ?? 'TAVOLO 3D', { size: 10, fill: C.dim, weight: '700', letterSpacing: 2.2, shadow: false });
     sub.anchor.set(0, 0.5);
     sub.position.set(84, 56);
+    sub.visible = !wide;
     this.app.stage.addChild(sub);
 
     const pill = new Graphics();
@@ -781,6 +781,14 @@ export class CasinoGame {
 
   #setupChipSpecs() {
     const g = this.gen + 1; // il prossimo round userà queste stesse chiavi
+    if (this.game === 'blackjack' || this.game === 'setteemezzo') {
+      const pos = feltWorld(512, 600);
+      return this.chipStack.map((v, i) => ({
+        key: `${g}:card:${i}`,
+        pos: { x: pos.x, y: pos.y + i * 0.055, z: pos.z },
+        color: chipColor(v),
+      }));
+    }
     if (this.game === 'baccarat') {
       return ['player', 'banker', 'tie']
         .filter((k) => this.placed[k] > 0)
@@ -796,6 +804,12 @@ export class CasinoGame {
 
   #syncChipSpecsFor(round) {
     const g = this.gen;
+    if (round.game === 'blackjack' || round.game === 'setteemezzo') {
+      const pos = feltWorld(512, 600);
+      const stake = round.totalStakeCents ?? round.betCents ?? 0;
+      if (!(stake > 0)) return [];
+      return [{ key: `${g}:card:0`, pos: { x: pos.x, y: pos.y, z: pos.z }, color: chipColor(stake) }];
+    }
     if (round.game === 'baccarat') {
       return round.bets
         .filter((b) => b.stakeCents > 0)
@@ -987,7 +1001,13 @@ export class CasinoGame {
     this.#renderBanner();
     this.#renderHistory();
     this.#renderControls();
-    this.#renderSlip();
+    this.#renderHud();
+  }
+
+  /** Interfaccia 3D: fiches, pulsanti, esito e riepilogo dentro la scena. */
+  #renderHud() {
+    if (!layout.wide || !this.c3d) return;
+    this.c3d.setHud(this.#slipData());
   }
 
   #bjHandsSummary(r) {
@@ -1085,7 +1105,7 @@ export class CasinoGame {
     } else if (this.game === 'blackjack') {
       if (!r) {
         info = 'FAI LA TUA PUNTATA';
-        detail = 'Scegli il gettone e premi DISTRIBUISCI';
+        detail = 'Scegli le fiches e tocca SCOMMETTI';
       } else if (r.phase === 'insurance') {
         info = 'ASSICURAZIONE?';
         fill = C.gold;
@@ -1118,7 +1138,7 @@ export class CasinoGame {
     } else if (this.game === 'setteemezzo') {
       if (!r) {
         info = 'FAI LA TUA PUNTATA';
-        detail = 'Scegli il gettone e premi DISTRIBUISCI';
+        detail = 'Scegli le fiches e tocca SCOMMETTI';
       } else if (r.phase === 'player') {
         info = `IL TUO PUNTEGGIO: ${half(r.player.total)}${r.player.reale ? ' · REALE' : ''}`;
         fill = r.player.total === 7.5 ? C.gold : C.text;
@@ -1207,6 +1227,7 @@ export class CasinoGame {
       this.chipStack.push(value);
       this.bet = total + value;
       audio.play('coin');
+      this.c3d?.syncChips(this.#setupChipSpecs());
     } else {
       this.bet = value;
       audio.play('click');
@@ -1214,16 +1235,76 @@ export class CasinoGame {
     this.#render();
   }
 
+  /** Input sulla scena 3D (chiavi, pulsanti, panno) nel layout largo. */
+  #bind3dInput() {
+    if (!layout.wide || !this.app?.canvas) return;
+    this._hudDown = (ev) => {
+      if (this.dead || !this.c3d) return;
+      const hit = this.c3d.pick(ev.clientX, ev.clientY);
+      if (hit) this.#onHudHit(hit);
+    };
+    this._hudMove = (ev) => {
+      if (this.dead || !this.c3d) return;
+      const hit = this.c3d.pick(ev.clientX, ev.clientY);
+      this.app.canvas.style.cursor = hit ? 'pointer' : 'default';
+    };
+    this.app.canvas.addEventListener('pointerdown', this._hudDown);
+    this.app.canvas.addEventListener('pointermove', this._hudMove);
+  }
+
+  #onHudHit(hit) {
+    if (hit.cs === 'felt') { this.#onFeltPick(hit.px, hit.py); return; }
+    if (hit.cs === 'back') { audio.play('click'); this.onExit?.(); return; }
+    this.#onSlipClick(hit);
+  }
+
+  /** Puntate piazzate toccando direttamente le zone del panno 3D. */
+  #onFeltPick(px, py) {
+    if (this.busy || this.round) return;
+    if (this.game === 'baccarat') {
+      if (py < 468 || py > 618) return;
+      if (px >= 76 && px <= 388) this.#addZone('player');
+      else if (px >= 400 && px <= 624 && py >= 486 && py <= 604) this.#addZone('tie');
+      else if (px >= 636 && px <= 948) this.#addZone('banker');
+      return;
+    }
+    if (this.game === 'roulette') {
+      if (px >= 54 && px <= 112 && py >= 250 && py <= 442) {
+        this.#addRouletteBet('straight', '0'); return;
+      }
+      if (px >= 112 && px <= 898 && py >= 250 && py <= 442) {
+        const col = Math.min(11, Math.max(0, Math.floor((px - 112) / 65.5)));
+        const row = Math.min(2, Math.max(0, Math.floor((py - 250) / 64)));
+        const num = 3 * col + (3 - row);
+        this.#addRouletteBet('straight', String(num)); return;
+      }
+      if (px >= 898 && px <= 960 && py >= 250 && py <= 442) {
+        const idx = Math.min(2, Math.max(0, Math.floor((py - 250) / 64)));
+        this.#addRouletteBet('column', String(idx + 1)); return;
+      }
+      if (px >= 112 && px <= 898 && py >= 442 && py <= 492) {
+        const idx = Math.min(2, Math.max(0, Math.floor((px - 112) / 262)));
+        this.#addRouletteBet('dozen', String(idx + 1)); return;
+      }
+      if (px >= 112 && px <= 898 && py >= 498 && py <= 548) {
+        const idx = Math.min(5, Math.max(0, Math.floor((px - 112) / 131)));
+        const t = ['low', 'even', 'red', 'black', 'odd', 'high'][idx];
+        this.#addRouletteBet(t, '');
+      }
+    }
+  }
+
   #onSlipClick(ds) {
     const cs = ds.cs;
     if (!cs) return;
     const cardsTable = this.game === 'blackjack' || this.game === 'setteemezzo';
 
+    if (cs === 'back') { audio.play('click'); this.onExit?.(); return; }
     if (cs === 'help') { audio.play('click'); this.#openHelp(); return; }
     if (cs === 'mute') {
       const muted = audio.toggleMute();
       this.muteButton?.setLabel(muted ? '✕' : '♪');
-      this.#renderSlip();
+      this.#render();
       return;
     }
     if (cs === 'topup') { audio.play('click'); this.#topUp(); return; }
@@ -1241,6 +1322,7 @@ export class CasinoGame {
       this.chipStack = [];
       this.bet = 0;
       audio.play('click');
+      this.c3d?.syncChips(this.#setupChipSpecs());
       this.#render();
       return;
     }
@@ -1250,6 +1332,7 @@ export class CasinoGame {
       if (ds.kind === 'cards') {
         this.chipStack = [];
         this.bet = 0;
+        this.c3d?.syncChips(this.#setupChipSpecs());
       } else if (ds.kind === 'baccarat') {
         this.placed[ds.key] = 0;
         this.c3d?.syncChips(this.#setupChipSpecs());
@@ -1266,6 +1349,7 @@ export class CasinoGame {
       if (cardsTable) {
         this.chipStack = [];
         this.bet = 0;
+        this.c3d?.syncChips(this.#setupChipSpecs());
         this.#render();
       } else if (this.game === 'baccarat') {
         this.placed = { player: 0, banker: 0, tie: 0 };
@@ -1355,14 +1439,14 @@ export class CasinoGame {
       } else if (cardsTable) {
         actions.push({
           cs: 'start', label: 'SCOMMETTI',
-          sub: readyCard ? `${money(this.bet)} · Vincita potenziale ${money(Math.round(this.bet * 2))}` : (this.bet < this.minBet ? 'Aggiungi le fiches alla schedina' : 'Saldo insufficiente'),
+          sub: readyCard ? `${money(this.bet)} · Vincita potenziale ${money(Math.round(this.bet * 2))}` : (this.bet < this.minBet ? 'Tocca una fiche per puntare' : 'Saldo insufficiente'),
           style: 'primary', wide: true, disabled: this.busy || !readyCard,
         });
         if (chipTotal > 0) actions.push({ cs: 'clear-card', label: 'ANNULLA PUNTATA', style: 'ghost', wide: true, disabled: this.busy });
       } else {
         actions.push({
           cs: 'start', label: 'SCOMMETTI',
-          sub: readyZones ? `${money(totalStake)} · Vincita potenziale ${money(totalPotential)}` : (totalStake <= 0 ? 'Aggiungi una selezione alla schedina' : 'Saldo insufficiente'),
+          sub: readyZones ? `${money(totalStake)} · Vincita potenziale ${money(totalPotential)}` : (totalStake <= 0 ? 'Tocca il panno per puntare' : 'Saldo insufficiente'),
           style: 'primary', wide: true, disabled: this.busy || !readyZones,
         });
         if (totalStake > 0) actions.push({ cs: 'clear', label: 'ANNULLA PUNTATA', style: 'ghost', wide: true, disabled: this.busy });
@@ -1441,6 +1525,9 @@ export class CasinoGame {
       chipTotal,
       history: this.history.slice(0, 10),
       actions,
+      balanceText: money(this.balance),
+      totalStakeText: money(totalStake),
+      totalPotentialText: money(totalPotential),
     };
   }
 
@@ -1456,6 +1543,7 @@ export class CasinoGame {
   }
 
   #renderBanner() {
+    if (layout.wide) { this.banner.visible = false; return; }
     const r = this.round;
     const show = Boolean(r && r.phase === 'settled' && this.revealed);
     this.banner.visible = show;

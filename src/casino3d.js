@@ -29,6 +29,7 @@ import {
 import { sicilianCardImage, sicilianBackImage } from './sicilian-cards.js';
 import { frenchCardImage, frenchBackImage } from './french-cards.js';
 import { STAGE } from './config.js';
+import { CasinoHUD } from './casino-hud3d.js';
 
 /** Ingrandimento delle carte sul tavolo: facce più grandi e leggibili. */
 const CARD_SCALE = 1.38;
@@ -202,6 +203,7 @@ export class Casino3D {
     this.camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 80);
     this.camera.position.set(0, 6.3, 8.9);
     this.camera.lookAt(0, 0.42, -0.72);
+    this.scene.add(this.camera);
     // vista normale e vista ravvicinata sulla ruota (durante il giro)
     this.camBase = { pos: new THREE.Vector3(0, 6.3, 8.9), look: new THREE.Vector3(0, 0.42, -0.72) };
     this.camZoom = { pos: new THREE.Vector3(0, 3.0, 0.85), look: new THREE.Vector3(0, 0.18, -1.42) };
@@ -228,6 +230,34 @@ export class Casino3D {
       this.scene.add(spot);
       this.winSpot = spot;
     }
+    this.hud = new CasinoHUD({ camera: this.camera, scene: this.scene, fov: 35, game });
+  }
+
+  /** Aggiorna l'interfaccia 3D (fiches, pulsanti, esito, saldo). */
+  setHud(state) {
+    this.hud?.update(state);
+  }
+
+  /** Trova l'oggetto 3D toccato sotto il puntatore (o la zona del panno). */
+  pick(clientX, clientY) {
+    if (!this.hud) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const hit = this.hud.pick(clientX, clientY, rect);
+    if (hit) return hit;
+    if (this.game === 'baccarat' || this.game === 'roulette') {
+      const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+      this.camera.updateMatrixWorld(true);
+      const rc = new THREE.Raycaster();
+      rc.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
+      const h = rc.intersectObject(this.felt, false)[0];
+      if (h && h.point) {
+        const px = (h.point.x / TABLE.w + 0.5) * FELT.w;
+        const py = (h.point.z / TABLE.d + 0.5) * FELT.h;
+        return { cs: 'felt', px, py };
+      }
+    }
+    return null;
   }
 
   /** Evidenzia sul panno il numero uscito (null per nasconderlo). */
@@ -256,6 +286,7 @@ export class Casino3D {
     this.renderer.setSize(v.w * k, v.h * k, false);
     this.camera.aspect = v.w / v.h;
     this.camera.updateProjectionMatrix();
+    this.hud?.layout(v.w / v.h);
   }
 
   /* ── materiali condivisi ─────────────────────────────────────────────── */
