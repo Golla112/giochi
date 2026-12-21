@@ -327,11 +327,12 @@ export class CasinoHUD {
   #buildChips(st) {
     const chips = st.chips ?? [];
     const n = chips.length;
+    const locked = st.setup === false;
     for (let i = 0; i < n; i++) {
       const ch = chips[i];
       const x = (i - (n - 1) / 2) * 0.54;
       const z = 2.18;
-      const lift = ch.selected ? 0.1 : 0;
+      const lift = ch.selected && !locked ? 0.1 : 0;
       const group = new THREE.Group();
       group.position.set(x, 0.04 + lift, z);
       const hex = ch.color || '#c0392b';
@@ -349,11 +350,16 @@ export class CasinoHUD {
         map: sideTex, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.6,
       });
       const botMat = new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(0.55), roughness: 0.7 });
+      if (locked) {
+        topMat.color.set(0x7a7a7a);
+        sideMat.color.set(0x7a7a7a);
+        botMat.color.multiplyScalar(0.6);
+      }
       const mesh = new THREE.Mesh(geo, [sideMat, topMat, botMat]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.rotation.y = (i * 0.55) % (Math.PI * 2);
-      mesh.userData = { action: { cs: 'chip', value: ch.value } };
+      mesh.userData = { action: locked ? null : { cs: 'chip', value: ch.value } };
       group.add(mesh);
       // bordo smussato superiore
       const rim = new THREE.Mesh(
@@ -364,8 +370,8 @@ export class CasinoHUD {
       rim.position.y = 0.046;
       group.add(rim);
       this.worldGroup.add(group);
-      this.pickables.push(mesh);
-      if (ch.selected) {
+      if (!locked) this.pickables.push(mesh);
+      if (ch.selected && !locked) {
         const ring = new THREE.Mesh(
           new THREE.TorusGeometry(0.24, 0.02, 12, 56),
           new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.95 }),

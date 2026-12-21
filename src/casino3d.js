@@ -667,8 +667,8 @@ export class Casino3D {
         sheenColor: new THREE.Color('#8c2a3c'), sheenRoughness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5,
       }),
       hair: new THREE.MeshPhysicalMaterial({
-        color: 0xffffff, map: hairTex, roughness: 0.56, sheen: 0.28,
-        sheenColor: new THREE.Color('#5a3c27'), sheenRoughness: 0.5, clearcoat: 0.05, clearcoatRoughness: 0.55, envMapIntensity: 0.18,
+        color: 0xffffff, map: hairTex, roughness: 0.5, sheen: 0.34,
+        sheenColor: new THREE.Color('#6e4c31'), sheenRoughness: 0.45, clearcoat: 0.06, clearcoatRoughness: 0.5, envMapIntensity: 0.22,
       }),
       brow: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#2f1f16'), roughness: 0.78 }),
       lash: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#1e120c'), roughness: 0.7 }),
@@ -732,11 +732,16 @@ export class Casino3D {
 
     // colletto della camicia: fascia e due punte ripiegate
     const collarBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.071, 0.085, 0.055, 28, 1, true),
+      new THREE.CylinderGeometry(0.068, 0.086, 0.062, 28, 1, true),
       M.shirtDouble,
     );
-    collarBand.position.set(0, 1.548, -0.006);
+    collarBand.position.set(0, 1.546, -0.006);
     g.add(collarBand);
+    // bordo superiore del colletto, per staccarlo dal collo
+    const collarEdge = new THREE.Mesh(new THREE.TorusGeometry(0.069, 0.0055, 8, 28), M.shirtDouble);
+    collarEdge.rotation.x = Math.PI / 2;
+    collarEdge.position.set(0, 1.577, -0.006);
+    g.add(collarEdge);
     const wingShape = new THREE.Shape();
     wingShape.moveTo(0, 0.016);
     wingShape.lineTo(0.09, 0.008);
@@ -874,6 +879,14 @@ export class Casino3D {
     hair.castShadow = true;
     hair.receiveShadow = true;
     head.add(hair);
+    // ciuffo laterale scolpito, per un taglio più naturale
+    const sweep = new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), M.hair);
+    sweep.scale.set(1.15, 0.42, 0.72);
+    sweep.position.set(-0.062, 0.142, 0.1);
+    sweep.rotation.z = 0.24;
+    sweep.rotation.x = -0.32;
+    sweep.castShadow = true;
+    head.add(sweep);
     const bun = new THREE.Mesh(new THREE.SphereGeometry(0.05, 24, 16), M.hair);
     bun.scale.set(0.95, 0.82, 0.72);
     bun.position.set(0, 0.06, -0.186);
@@ -939,20 +952,23 @@ export class Casino3D {
     };
     const armL = makeArm(-1);
     const armR = makeArm(1);
-    armL.shoulder.rotation.set(-0.42, 0, -0.16);
-    armL.elbow.rotation.x = -1.0;
-    armR.shoulder.rotation.set(-0.42, 0, 0.16);
-    armR.elbow.rotation.x = -1.0;
+    // braccia rilassate, mani appoggiate sul bordo del tavolo
+    armL.shoulder.rotation.set(-0.28, 0, -0.14);
+    armL.elbow.rotation.x = -0.62;
+    armL.hand.rotation.set(-0.55, 0, 0.12);
+    armR.shoulder.rotation.set(-0.28, 0, 0.14);
+    armR.elbow.rotation.x = -0.62;
+    armR.hand.rotation.set(-0.55, 0, -0.12);
     g.add(armL.shoulder, armR.shoulder);
 
     // il croupier sta dietro il tavolo, in piedi
-    g.position.set(0, -1.0, -2.94);
-    g.scale.setScalar(1.45);
+    g.position.set(0, -1.1, -2.86);
+    g.scale.setScalar(1.55);
     this.scene.add(g);
 
     this.dealer = {
       group: g, armL, armR, headPivot, head, eyes,
-      baseY: -1.0, blinkAt: 2.4, blinkT: 0, blinkDur: 0.16,
+      baseY: -1.1, blinkAt: 2.4, blinkT: 0, blinkDur: 0.16,
       look: 0, saccX: 0, saccY: 0, saccTX: 0, saccTY: 0, saccT: 0.4, gazeYaw: 0, gazePitch: 0.12,
     };
   }
@@ -1511,13 +1527,13 @@ export class Casino3D {
       d.group.rotation.x = pulse * 0.07;
 
       // braccia: la destra pesca verso lo shoe, la sinistra accompagna
-      d.armR.shoulder.rotation.x = -0.42 - pulse * 0.95 + Math.sin(t * 1.22 + 0.5) * 0.012;
-      d.armR.shoulder.rotation.z = 0.16 - pulse * 0.3;
-      d.armR.elbow.rotation.x = -1.0 + pulse * 0.6;
-      d.armR.hand.rotation.x = pulse * 0.45;
-      d.armL.shoulder.rotation.x = -0.42 - pulse * 0.16 + Math.sin(t * 1.22 + 0.2) * 0.01;
-      d.armL.elbow.rotation.x = -1.0 + pulse * 0.14;
-      d.armL.hand.rotation.x = -pulse * 0.12;
+      d.armR.shoulder.rotation.x = -0.28 - pulse * 0.95 + Math.sin(t * 1.22 + 0.5) * 0.012;
+      d.armR.shoulder.rotation.z = 0.14 - pulse * 0.3;
+      d.armR.elbow.rotation.x = -0.62 + pulse * 0.4;
+      d.armR.hand.rotation.x = -0.38 + pulse * 0.45;
+      d.armL.shoulder.rotation.x = -0.28 - pulse * 0.16 + Math.sin(t * 1.22 + 0.2) * 0.01;
+      d.armL.elbow.rotation.x = -0.62 + pulse * 0.12;
+      d.armL.hand.rotation.x = -0.38 + pulse * 0.12;
 
       // testa: segue il gioco (la scarpa a destra, poi il tavolo al centro)
       d.look += ((pulse > 0.05 ? 1 : 0) - d.look) * Math.min(1, dt * 5);

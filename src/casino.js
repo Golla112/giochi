@@ -510,7 +510,7 @@ export class CasinoGame {
   }
 
   #addCardChip(value) {
-    if (this.busy) return;
+    if (this.busy || this.round) return;
     const total = this.#cardTotal();
     if (this.spots[this.activeSpot] + value > this.maxSpot) {
       this.#warn(`Massimo ${money(this.maxSpot)} per casella`);
@@ -797,7 +797,7 @@ export class CasinoGame {
   /* ── puntate locali ──────────────────────────────────────────────────── */
 
   #addZone(on) {
-    if (this.busy) return;
+    if (this.busy || this.round) return;
     const total = this.#baccaratTotal();
     if (total + this.bet > this.balance) { this.#warn('Saldo insufficiente'); audio.play('stop'); return; }
     if (total + this.bet > this.maxTotal) { this.#warn(`Puntata totale massima ${money(this.maxTotal)}`); audio.play('stop'); return; }
@@ -808,7 +808,7 @@ export class CasinoGame {
   }
 
   #addRouletteBet(type, key = '') {
-    if (this.busy) return;
+    if (this.busy || this.round) return;
     const total = this.#rouletteTotal();
     if (total + this.bet > this.balance) { this.#warn('Saldo insufficiente'); audio.play('stop'); return; }
     if (total + this.bet > this.maxTotal) { this.#warn(`Puntata totale massima ${money(this.maxTotal)}`); audio.play('stop'); return; }
@@ -1309,7 +1309,7 @@ export class CasinoGame {
   }
 
   #tapChip(value) {
-    if (this.busy) return;
+    if (this.busy || this.round) return;
     if (this.game === 'blackjack' || this.game === 'setteemezzo') {
       this.#addCardChip(value);
       return;
