@@ -18,6 +18,11 @@ import { resolveBet, spinRoulette } from './roulette.js';
 import { createSetteMezzo, setteMezzoAction, setteMezzoView } from './setteemezzo.js';
 
 const CHIPS = [50, 100, 200, 500, 1000, 2000, 5000];
+const CHIP_STEP = 50;
+
+/** Una puntata valida è una somma di fiches (multipli di 50 cent) nei limiti del tavolo. */
+const validStake = (cents, min, max) => Number.isInteger(cents)
+  && cents >= min && cents <= max && cents % CHIP_STEP === 0;
 
 export const CASINO_GAMES = [
   {
@@ -164,7 +169,7 @@ export class CasinoService {
     const seen = new Map();
     for (const b of raw) {
       const stakeCents = Number(b?.stakeCents);
-      if (!Number.isInteger(stakeCents) || !def.betOptions.includes(stakeCents)) {
+      if (!validStake(stakeCents, def.minBetCents, def.maxTotalCents ?? def.maxBetCents)) {
         throw httpError(400, 'Importo non valido');
       }
       if (allowedOn) {
@@ -214,7 +219,7 @@ export class CasinoService {
 
     if (game === 'blackjack' || game === 'setteemezzo') {
       const betCents = Number(body?.betCents);
-      if (!def.betOptions.includes(betCents)) throw httpError(400, 'Puntata non valida');
+      if (!validStake(betCents, def.minBetCents, def.maxBetCents)) throw httpError(400, 'Puntata non valida');
       debit = betCents;
       if (debit > player.balanceCents) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
       await this.#debit(sessionId, debit);

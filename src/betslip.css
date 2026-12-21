@@ -1,0 +1,234 @@
+/* Schedina sportsbook dei giochi da tavolo (layout largo) */
+.cs-slip {
+  --cs-card: #111c2a;
+  --cs-card2: #142132;
+  --cs-line: rgba(255, 255, 255, 0.08);
+  --cs-text: #e8f1fb;
+  --cs-mut: #7b90ab;
+  --cs-cyan: #00b4d8;
+  --cs-green: #34d399;
+  --cs-red: #ff6b7a;
+  position: fixed;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #0c141f 0%, #080d16 100%);
+  color: var(--cs-text);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  border-left: 1px solid rgba(0, 180, 216, 0.25);
+  box-shadow: -18px 0 40px rgba(0, 0, 0, 0.35);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cs-slip * { box-sizing: border-box; }
+.cs-top {
+  flex: 0 0 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  background: #0d1622;
+  border-bottom: 1px solid var(--cs-line);
+}
+.cs-bal span { display: block; font-size: 9px; letter-spacing: 0.14em; color: var(--cs-mut); font-weight: 800; }
+.cs-bal strong { font-size: 19px; color: #fff; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 0.2px; }
+.cs-top-btns { display: flex; gap: 6px; }
+.cs-ico {
+  width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--cs-line);
+  background: #132031; color: #bcd0e6; font-size: 15px; font-weight: 800; cursor: pointer;
+  font-family: inherit;
+}
+.cs-ico:hover { border-color: rgba(0, 180, 216, 0.5); color: #fff; }
+.cs-head { padding: 10px 14px 0; flex: 0 0 auto; }
+.cs-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cs-title { font-size: 13px; font-weight: 900; letter-spacing: 0.08em; display: flex; align-items: center; gap: 7px; color: #fff; }
+.cs-logo { color: var(--cs-cyan); font-size: 15px; }
+.cs-badge {
+  min-width: 20px; padding: 1px 6px; border-radius: 5px; background: var(--cs-cyan);
+  color: #05131c; font-size: 11px; font-weight: 900; text-align: center;
+}
+.cs-type { font-size: 9px; font-weight: 800; letter-spacing: 0.14em; color: var(--cs-mut); border: 1px solid var(--cs-line); padding: 3px 7px; border-radius: 5px; }
+.cs-status {
+  background: #101b29; border: 1px solid var(--cs-line); border-left: 3px solid var(--cs-cyan);
+  border-radius: 8px; padding: 8px 10px; margin-bottom: 10px;
+}
+.cs-status-title { font-size: 13px; font-weight: 900; letter-spacing: 0.03em; line-height: 1.25; color: #fff; }
+.cs-status-sub { font-size: 11px; color: var(--cs-mut); margin-top: 2px; line-height: 1.35; }
+.cs-status-win { border-left-color: var(--cs-green); background: linear-gradient(90deg, rgba(52, 211, 153, 0.14), #101b29 72%); }
+.cs-status-win .cs-status-title { color: #7df0bc; }
+.cs-status-lose { border-left-color: var(--cs-red); background: linear-gradient(90deg, rgba(255, 107, 122, 0.14), #101b29 72%); }
+.cs-status-lose .cs-status-title { color: #ffb1b9; }
+.cs-status-push { border-left-color: #9fb3cc; }
+.cs-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 14px 12px;
+  scrollbar-width: thin; scrollbar-color: rgba(0, 180, 216, 0.35) transparent;
+}
+.cs-body::-webkit-scrollbar { width: 6px; }
+.cs-body::-webkit-scrollbar-thumb { background: rgba(0, 180, 216, 0.3); border-radius: 6px; }
+.cs-warn {
+  background: rgba(255, 107, 122, 0.12); border: 1px solid rgba(255, 107, 122, 0.35);
+  color: #ffc2c8; padding: 8px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; margin-bottom: 8px;
+}
+.cs-sec-label {
+  font-size: 9.5px; font-weight: 900; letter-spacing: 0.12em; color: #8fa5bf; text-transform: uppercase;
+  margin: 10px 0 6px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+}
+.cs-sec-label span { font-size: 9px; font-weight: 700; letter-spacing: 0.04em; color: #5e7592; text-transform: none; }
+
+/* mercati */
+.cs-odds-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.cs-odd {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px;
+  border-radius: 8px; background: var(--cs-card2); border: 1px solid var(--cs-line);
+  color: var(--cs-text); cursor: pointer; font-family: inherit; transition: 0.12s;
+}
+.cs-odd:hover:not(:disabled) { border-color: rgba(0, 180, 216, 0.55); background: #18283c; }
+.cs-odd.on { border-color: var(--cs-cyan); background: rgba(0, 180, 216, 0.12); box-shadow: inset 0 0 0 1px rgba(0, 180, 216, 0.25); }
+.cs-odd-name { font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
+.cs-odd-quote { font-size: 16px; font-weight: 900; color: var(--cs-cyan); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.cs-odd-hint { font-size: 8.5px; color: #5e7592; }
+.cs-odd-stake { font-size: 9.5px; font-weight: 800; color: var(--cs-green); }
+.cs-odd:disabled, .cs-rn:disabled, .cs-out:disabled, .cs-chip:disabled, .cs-x:disabled,
+.cs-clear-chips:disabled, .cs-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* roulette */
+.cs-rgrid { display: flex; gap: 4px; }
+.cs-rnums { flex: 1; display: grid; grid-template-columns: repeat(12, 1fr); grid-template-rows: repeat(3, 1fr); gap: 3px; }
+.cs-rn {
+  min-height: 27px; border-radius: 4px; border: 1px solid transparent; font-size: 10.5px;
+  font-weight: 800; color: #eaf2fb; cursor: pointer; padding: 0; position: relative;
+  font-family: inherit; font-variant-numeric: tabular-nums;
+}
+.cs-rn-zero { width: 26px; background: #1c7a4b; border-color: #2aa563; }
+.cs-rn-red { background: #8f1f24; border-color: #a93138; }
+.cs-rn-black { background: #1b1c22; border-color: #33343e; }
+.cs-rn:hover:not(:disabled) { filter: brightness(1.35); }
+.cs-rn.on { border-color: var(--cs-cyan); box-shadow: 0 0 0 1px var(--cs-cyan), inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.cs-rn.on::after {
+  content: ""; position: absolute; right: 3px; top: 3px; width: 5px; height: 5px;
+  border-radius: 50%; background: var(--cs-cyan); box-shadow: 0 0 4px var(--cs-cyan);
+}
+.cs-out-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.cs-out {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 6px 7px; min-height: 34px; border-radius: 6px; background: var(--cs-card2);
+  border: 1px solid var(--cs-line); color: var(--cs-text); cursor: pointer; font-family: inherit;
+}
+.cs-out-red { border-left: 3px solid #c0392b; }
+.cs-out-black { border-left: 3px solid #556070; }
+.cs-out-name { font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em; }
+.cs-out-q { font-size: 11.5px; font-weight: 900; color: var(--cs-cyan); font-variant-numeric: tabular-nums; }
+.cs-out-stake {
+  position: absolute; top: -6px; right: 4px; background: var(--cs-cyan); color: #04131c;
+  font-size: 8.5px; font-weight: 900; padding: 1px 4px; border-radius: 4px;
+}
+.cs-out.on { border-color: var(--cs-cyan); background: rgba(0, 180, 216, 0.1); }
+.cs-out:hover:not(:disabled), .cs-odd:hover:not(:disabled) { background: #18283c; }
+
+/* selezioni */
+.cs-bet { background: var(--cs-card); border: 1px solid var(--cs-line); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
+.cs-bet-head { display: flex; align-items: flex-start; gap: 8px; }
+.cs-bet-info { flex: 1; min-width: 0; }
+.cs-bet-market { font-size: 8.5px; font-weight: 800; letter-spacing: 0.1em; color: #6f88a5; text-transform: uppercase; }
+.cs-bet-title { font-size: 13px; font-weight: 800; color: #fff; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-quote {
+  font-size: 13px; font-weight: 900; color: var(--cs-cyan); background: rgba(0, 180, 216, 0.1);
+  border: 1px solid rgba(0, 180, 216, 0.3); padding: 2px 7px; border-radius: 5px;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.cs-x {
+  width: 22px; height: 22px; border-radius: 5px; border: 1px solid transparent; background: transparent;
+  color: var(--cs-mut); font-size: 16px; line-height: 1; cursor: pointer; padding: 0; font-family: inherit;
+}
+.cs-x:hover:not(:disabled) { color: #ff8b96; border-color: rgba(255, 107, 122, 0.35); background: rgba(255, 107, 122, 0.08); }
+.cs-bet-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed rgba(255, 255, 255, 0.08); }
+.cs-mini { display: block; font-size: 8px; font-weight: 800; letter-spacing: 0.1em; color: #6f88a5; }
+.cs-bet-foot b { font-size: 12.5px; font-weight: 900; color: #eaf2fb; font-variant-numeric: tabular-nums; }
+.cs-bet-win { text-align: right; }
+.cs-green { color: var(--cs-green) !important; }
+.cs-empty { text-align: center; padding: 16px 10px; border: 1px dashed rgba(255, 255, 255, 0.12); border-radius: 8px; background: rgba(255, 255, 255, 0.02); }
+.cs-empty strong { display: block; font-size: 12px; color: #b9cbe0; }
+.cs-empty span { display: block; font-size: 10.5px; color: #6f88a5; margin-top: 3px; line-height: 1.4; }
+
+/* fiches */
+.cs-chips-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cs-chips-list { display: flex; gap: 5px; flex-wrap: wrap; align-items: flex-end; }
+.cs-chip { position: relative; width: 44px; padding: 0; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; font-family: inherit; }
+.cs-chip-eur { font-size: 10px; font-weight: 900; color: var(--cs-mut); line-height: 1; margin-bottom: 1px; }
+.cs-chip-disc {
+  width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 11px; font-weight: 900;
+  background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.4), transparent 40%), var(--chip);
+  border: 3px dashed rgba(255, 255, 255, 0.75);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.25);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); font-variant-numeric: tabular-nums; transition: transform 0.1s;
+}
+.cs-chip:hover:not(:disabled) .cs-chip-disc { transform: translateY(-2px); }
+.cs-chip.on .cs-chip-eur { color: var(--cs-cyan); }
+.cs-chip.on .cs-chip-disc { box-shadow: 0 0 0 2px var(--cs-cyan), 0 0 12px rgba(0, 180, 216, 0.5), inset 0 0 0 2px rgba(0, 0, 0, 0.25); }
+.cs-chip-total {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+  background: var(--cs-card); border: 1px solid var(--cs-line); border-radius: 8px; padding: 5px 9px; min-width: 88px;
+}
+.cs-chip-total span { font-size: 8px; font-weight: 800; letter-spacing: 0.1em; color: #6f88a5; }
+.cs-chip-total b { font-size: 13px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+.cs-clear-chips { margin-top: 2px; border: 0; background: none; color: #8fa5bf; font-size: 8.5px; font-weight: 800; letter-spacing: 0.08em; cursor: pointer; padding: 0; font-family: inherit; }
+.cs-clear-chips:hover:not(:disabled) { color: #ff8b96; }
+
+/* cronologia */
+.cs-hist-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.cs-hcell {
+  width: 24px; height: 24px; border-radius: 5px; display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 900; border: 1px solid var(--cs-line); background: var(--cs-card2); color: #cfe0f2;
+}
+.cs-hcell-red { background: #8f1f24; border-color: #a93138; color: #fff; }
+.cs-hcell-black { background: #1b1c22; border-color: #33343e; color: #fff; }
+.cs-hcell-green { background: #1c7a4b; border-color: #2aa563; color: #fff; }
+.cs-hcell-win { background: rgba(52, 211, 153, 0.15); border-color: rgba(52, 211, 153, 0.45); color: #7df0bc; }
+.cs-hcell-lose { background: rgba(255, 107, 122, 0.13); border-color: rgba(255, 107, 122, 0.4); color: #ffb1b9; }
+.cs-hcell-p { background: #17365a; border-color: #4f8fd6; color: #dcecff; }
+.cs-hcell-b { background: #5a1b20; border-color: #d06060; color: #ffe1e1; }
+.cs-hcell-t { background: #17573a; border-color: #4fbf7a; color: #d9ffea; }
+.cs-hcell-push { background: #1c2738; color: #b9cbe0; }
+.cs-rules { font-size: 8.5px; line-height: 1.5; letter-spacing: 0.03em; color: #4c6079; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+
+/* riepilogo e azioni */
+.cs-foot { flex: 0 0 auto; padding: 10px 14px 12px; background: #0b131e; border-top: 1px solid var(--cs-line); box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.25); }
+.cs-sum { margin-bottom: 9px; }
+.cs-sum-row { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #8fa5bf; padding: 2px 0; }
+.cs-sum-row b { color: #dce8f6; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cs-sum-win { margin-top: 5px; padding-top: 6px; border-top: 1px solid var(--cs-line); font-size: 11.5px; font-weight: 800; color: #b9cbe0; }
+.cs-sum-win b { color: var(--cs-green); font-size: 15px; font-weight: 900; }
+.cs-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.cs-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 44px; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--cs-line);
+  background: var(--cs-card2); color: #dce8f6; cursor: pointer; font-family: inherit; transition: 0.12s;
+}
+.cs-btn span { font-size: 12.5px; font-weight: 900; letter-spacing: 0.06em; text-align: center; }
+.cs-btn small { font-size: 9.5px; font-weight: 600; color: #8fa5bf; text-align: center; }
+.cs-btn:hover:not(:disabled) { filter: brightness(1.15); }
+.cs-btn-wide { grid-column: 1 / -1; }
+.cs-btn-primary {
+  background: linear-gradient(180deg, #27c778, #16a35c); border-color: #4fe39a; color: #fff;
+  min-height: 52px; box-shadow: 0 6px 16px rgba(22, 163, 92, 0.28);
+}
+.cs-btn-primary span { font-size: 15px; letter-spacing: 0.08em; }
+.cs-btn-primary small { color: rgba(255, 255, 255, 0.85); font-size: 10px; font-weight: 700; }
+.cs-btn-gold { background: #2a2110; border-color: rgba(242, 193, 78, 0.6); color: #ffe6a8; }
+.cs-btn-gold small { color: #c7a45c; }
+.cs-btn-ghost { background: #101a28; }
+.cs-btn-dark { background: #0f1722; border-color: var(--cs-line); color: #7b90ab; }
+.cs-btn-dark small { color: #54687f; }
+
+@media (max-height: 780px) {
+  .cs-top { flex-basis: 48px; }
+  .cs-head { padding-top: 7px; }
+  .cs-status { padding: 6px 9px; margin-bottom: 7px; }
+  .cs-status-sub { display: none; }
+  .cs-foot { padding: 8px 12px 10px; }
+  .cs-btn-primary { min-height: 46px; }
+  .cs-bet { padding: 6px 9px; }
+}

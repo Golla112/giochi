@@ -1,6 +1,7 @@
 import { Application } from 'pixi.js';
 
 import './style.css';
+import './betslip.css';
 import { STAGE } from './config.js';
 import { applyLayout, layout } from './layout.js';
 import { api } from './api.js';
