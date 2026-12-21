@@ -63,8 +63,9 @@ export function createBlackjack({ rand32, deck: shoeDeck = null, betCents, spots
     deck,
     dealer: [],
     hands: stakes.map((stake, slot) => ({
-      cards: [], betCents: stake, slot, status: 'playing', doubled: false, natural: false,
+      id: slot, cards: [], betCents: stake, slot, status: 'playing', doubled: false, natural: false,
     })),
+    nextHandId: stakes.length,
     active: 0,
   };
 
@@ -178,7 +179,7 @@ export function applyBlackjackAction(state, action) {
 
   if (action === 'split') {
     const moved = hand.cards.pop();
-    const extra = { cards: [moved, draw(state.deck)], betCents: hand.betCents, slot: hand.slot, status: 'playing', doubled: false, natural: false };
+    const extra = { id: state.nextHandId++, cards: [moved, draw(state.deck)], betCents: hand.betCents, slot: hand.slot, status: 'playing', doubled: false, natural: false };
     hand.cards.push(draw(state.deck));
     hand.natural = false;
 
@@ -293,6 +294,7 @@ export function blackjackView(state) {
       const v = handValue(h.cards);
       return {
         index: i,
+        id: h.id ?? i,
         slot: h.slot ?? i,
         cards: h.cards,
         betCents: h.betCents,

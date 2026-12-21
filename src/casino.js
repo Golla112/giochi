@@ -897,7 +897,7 @@ export class CasinoGame {
         if (!(stake > 0)) return;
         const pos = this.#spotWorld(si);
         specs.push({
-          key: `${g}:rcard:${i}`,
+          key: `${g}:rcard:${h.id ?? i}`,
           pos: { x: pos.x, y: 0.04 + k * 0.065, z: pos.z },
           color: chipColor(stake),
           label: chipLabel(stake).replace(' €', ''),
@@ -934,20 +934,58 @@ export class CasinoGame {
           pos: { x: (i - (dn - 1) / 2) * 0.8, y: 0.036, z: -0.62 }, flat: (i - (dn - 1) / 2) * 0.07,
         });
       });
-      const n = round.hands.length;
-      const centers = {
-        1: [0], 2: [-1.05, 1.05], 3: [-1.72, 0, 1.72], 4: [-2.32, -0.78, 0.78, 2.32],
-        5: [-2.62, -1.31, 0, 1.31, 2.62], 6: [-2.78, -1.67, -0.56, 0.56, 1.67, 2.78],
-      }[n] ?? [0];
-      const gap = n >= 5 ? 0.54 : 0.78;
+      // Carte raggruppate per casella: ogni casella resta ferma al proprio
+      // posto e, se viene divisa, solo le mani di quella casella si affiancano.
+      const cardW = 0.7 * 1.38;
+      const groups = new Map();
       round.hands.forEach((h, hi) => {
-        const c0 = centers[hi] ?? 0;
-        const len = h.cards.length;
-        h.cards.forEach((c, ci) => {
-          specs.push({
-            key: `${g}:bj:h:${hi}:${ci}`, card: c, faceDown: !!c.hidden,
-            pos: { x: c0 + (ci - (len - 1) / 2) * gap, y: 0.036 + ci * 0.0006, z: 0.92 },
-            flat: ((ci * 7 + hi * 3) % 5 - 2) * 0.035,
+        const slot = h.slot ?? hi;
+        if (!groups.has(slot)) groups.set(slot, []);
+        groups.get(slot).push({ h, hi });
+      });
+      const anchors = [...groups.keys()].sort((a, b) => a - b).map((slot) => ({
+        slot, x: this.#spotWorld(slot).x,
+      }));
+      anchors.forEach(({ slot, x }) => {
+        const list = groups.get(slot) ?? [];
+        const k = list.length;
+        if (!k) return;
+        // Spazio laterale disponibile senza invadere le altre caselle.
+        const dist = anchors.filter((a) => a.slot !== slot).map((a) => Math.abs(a.x - x));
+        const nearest = dist.length ? Math.min(...dist) : Infinity;
+        const roomy = !Number.isFinite(nearest) || nearest > 2.2;
+        const half = Number.isFinite(nearest) ? Math.min(1.03, nearest / 2 + 0.09) : 2.35;
+        const maxLen = Math.max(...list.map((e) => e.h.cards.length));
+        let s = 1;
+        if (k === 2) s = roomy ? 0.95 : 0.78;
+        else if (k === 3) s = roomy ? 0.92 : 0.58;
+        else if (k >= 4) s = roomy ? 0.85 : Math.max(0.46, 0.58 - (k - 4) * 0.06);
+        const cw = cardW * s;
+        let gap;
+        if (k === 1) {
+          gap = Math.max(0.11, Math.min(0.52, (1.42 - cw) / Math.max(1, maxLen - 1)));
+        } else {
+          gap = Math.max(0.1, Math.min(0.24, (2 * (half - 0.34) - cw) / Math.max(1, maxLen - 1)));
+        }
+        const packetHalf = ((maxLen - 1) * gap + cw) / 2;
+        const deltaMax = k === 1 ? 0
+          : Math.min(k === 2 ? 0.68 : 0.9, Math.max(0.16, half - packetHalf - 0.02));
+        const step = k > 1 ? (2 * deltaMax) / (k - 1) : 0;
+        const zStep = k <= 3 ? 0.12 : 0.07;
+        list.forEach(({ h, hi }, idx) => {
+          const c0 = x + (k === 1 ? 0 : (idx - (k - 1) / 2) * step);
+          const len = h.cards.length;
+          h.cards.forEach((c, ci) => {
+            specs.push({
+              key: `${g}:bj:h:${h.id ?? hi}:${ci}`, card: c, faceDown: !!c.hidden,
+              scale: s,
+              pos: {
+                x: c0 + (ci - (len - 1) / 2) * gap,
+                y: 0.036 + idx * 0.004 + ci * 0.0006,
+                z: 0.92 + (k === 1 ? 0 : (idx - (k - 1) / 2) * zStep),
+              },
+              flat: ((ci * 7 + hi * 3) % 5 - 2) * 0.035 + (k === 1 ? 0 : (idx - (k - 1) / 2) * 0.05),
+            });
           });
         });
       });

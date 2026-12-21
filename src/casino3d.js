@@ -1449,7 +1449,8 @@ export class Casino3D {
     });
     const mesh = new THREE.Mesh(geo, [side, side, side, side, front, back]);
     mesh.castShadow = true;
-    mesh.scale.setScalar(CARD_SCALE);
+    const targetScale = CARD_SCALE * (spec.scale ?? 1);
+    mesh.scale.setScalar(targetScale);
     mesh.rotation.order = 'YXZ';
     mesh.rotation.y = spec.flat ?? 0;
     mesh.rotation.x = Math.PI / 2;
@@ -1461,6 +1462,7 @@ export class Casino3D {
       key: spec.key,
       start: this.shoe.clone(),
       target: new THREE.Vector3(spec.pos.x, spec.pos.y, spec.pos.z),
+      targetScale,
       flat: spec.flat ?? 0,
       delay,
       dur: 0.34,
@@ -1511,6 +1513,7 @@ export class Casino3D {
       }
 
       existing.target.set(spec.pos.x, spec.pos.y, spec.pos.z);
+      existing.targetScale = CARD_SCALE * (spec.scale ?? 1);
       if (spec.flat !== undefined) existing.flat = spec.flat;
 
       const wantDown = !!spec.faceDown || !spec.card || spec.card.hidden;
@@ -1528,6 +1531,7 @@ export class Casino3D {
         existing.rotX = Math.PI / 2;
         existing.flipTo = null;
         existing.mesh.position.copy(this.shoe);
+        existing.mesh.scale.setScalar(existing.targetScale);
         added += 1;
       } else if (wantDown !== existing.faceDown) {
         existing.faceDown = wantDown;
@@ -1690,9 +1694,13 @@ export class Casino3D {
         // carta
         if (entry.anim === 'idle') {
           const pos = entry.mesh.position;
-          pos.x += (entry.target.x - pos.x) * Math.min(1, dt * 12);
-          pos.y += (entry.target.y - pos.y) * Math.min(1, dt * 12);
-          pos.z += (entry.target.z - pos.z) * Math.min(1, dt * 12);
+          const k = Math.min(1, dt * 12);
+          pos.x += (entry.target.x - pos.x) * k;
+          pos.y += (entry.target.y - pos.y) * k;
+          pos.z += (entry.target.z - pos.z) * k;
+          const ts = entry.targetScale ?? CARD_SCALE;
+          const cur = entry.mesh.scale.x;
+          if (Math.abs(ts - cur) > 0.001) entry.mesh.scale.setScalar(cur + (ts - cur) * k);
           continue;
         }
         if (entry.delay > 0) { entry.delay -= dt; continue; }
@@ -1714,14 +1722,14 @@ export class Casino3D {
           }
           entry.mesh.rotation.x = entry.rotX;
           entry.mesh.rotation.y = entry.flat * e + (entry.startYaw ?? 0) * (1 - e) + Math.sin(Math.PI * p) * 0.08 * (1 - p);
-          entry.mesh.scale.setScalar(CARD_SCALE * (0.9 + 0.1 * easeOutCubic(clamp01(p * 1.6))));
+          entry.mesh.scale.setScalar(entry.targetScale * (0.9 + 0.1 * easeOutCubic(clamp01(p * 1.6))));
           if (p >= 1) {
             entry.anim = 'idle';
             entry.mesh.position.copy(entry.target);
             entry.rotX = entry.faceDown ? Math.PI / 2 : -Math.PI / 2;
             entry.mesh.rotation.x = entry.rotX;
             entry.mesh.rotation.y = entry.flat;
-            entry.mesh.scale.setScalar(CARD_SCALE);
+            entry.mesh.scale.setScalar(entry.targetScale);
           }
         } else if (entry.anim === 'flip') {
           entry.flipT += dt / 0.42;
