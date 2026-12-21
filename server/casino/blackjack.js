@@ -8,10 +8,10 @@
  * - Assicurazione: con l'Asso scoperto del banco il giocatore può puntare metà
  *   della puntata; se il banco ha blackjack paga 2 a 1, altrimenti si perde.
  * - Blackjack (21 con due carte) paga 3 a 2.
- * - Il giocatore può: chiedere carta, stare, raddoppiare (solo con due carte,
- *   mai su 21), dividere (carte di valore uguale, fino a 4 mani; dopo la
- *   divisione un 21 con due carte paga 1 a 1). Gli assi divisi ricevono una
- *   sola carta ciascuno.
+ * - Il giocatore può: chiedere carta, stare, raddoppiare (sempre con due
+ *   carte, anche su 21), dividere (due carte dello stesso valore/punteggio,
+ *   fino a 4 mani; dopo la divisione un 21 con due carte paga 1 a 1). Gli assi
+ *   divisi ricevono una sola carta ciascuno.
  * - Pareggio: la puntata torna al giocatore.
  * - La carta coperta del banco non viene mai mandata al client prima della
  *   rivelazione: arriva come `{ hidden: true }`.
@@ -62,8 +62,8 @@ export function createBlackjack({ rand32, deck: shoeDeck = null, betCents, spots
     insuranceWinCents: 0,
     deck,
     dealer: [],
-    hands: stakes.map((stake) => ({
-      cards: [], betCents: stake, status: 'playing', doubled: false, natural: false,
+    hands: stakes.map((stake, slot) => ({
+      cards: [], betCents: stake, slot, status: 'playing', doubled: false, natural: false,
     })),
     active: 0,
   };
@@ -117,17 +117,14 @@ export function blackjackExtraCost(state, action) {
     if (hand.cards.length !== 2 || hand.doubled || hand.status !== 'playing') {
       throw err(400, 'Raddoppio non disponibile: servono due carte', 'ILLEGAL');
     }
-    if (handValue(hand.cards).total === 21) {
-      throw err(400, 'Raddoppio non disponibile con 21', 'ILLEGAL');
-    }
     return hand.betCents;
   }
   if (action === 'split') {
     if (hand.cards.length !== 2 || !sameValue(hand.cards[0], hand.cards[1]) || hand.status !== 'playing') {
       throw err(400, 'Divisione non disponibile: servono due carte dello stesso valore', 'ILLEGAL');
     }
-    if (state.hands.length >= 4) {
-      throw err(400, 'Massimo 4 mani dopo la divisione', 'ILLEGAL');
+    if (state.hands.length >= 6) {
+      throw err(400, 'Massimo 6 mani dopo la divisione', 'ILLEGAL');
     }
     return hand.betCents;
   }
@@ -181,7 +178,7 @@ export function applyBlackjackAction(state, action) {
 
   if (action === 'split') {
     const moved = hand.cards.pop();
-    const extra = { cards: [moved, draw(state.deck)], betCents: hand.betCents, status: 'playing', doubled: false, natural: false };
+    const extra = { cards: [moved, draw(state.deck)], betCents: hand.betCents, slot: hand.slot, status: 'playing', doubled: false, natural: false };
     hand.cards.push(draw(state.deck));
     hand.natural = false;
 
@@ -189,6 +186,10 @@ export function applyBlackjackAction(state, action) {
       // assi divisi: una carta sola per mano, si sta subito
       hand.status = 'stand';
       extra.status = 'stand';
+    } else {
+      // un 21 con due carte dopo la divisione si ferma da solo (paga 1 a 1)
+      if (handValue(hand.cards).total === 21) hand.status = 'stand';
+      if (handValue(extra.cards).total === 21) extra.status = 'stand';
     }
     state.hands.splice(state.active + 1, 0, extra);
     if (hand.status === 'stand') advance(state);
@@ -292,6 +293,7 @@ export function blackjackView(state) {
       const v = handValue(h.cards);
       return {
         index: i,
+        slot: h.slot ?? i,
         cards: h.cards,
         betCents: h.betCents,
         total: v.total,
@@ -315,12 +317,11 @@ export function blackjackView(state) {
     canDouble: state.phase === 'player'
       && hand.cards.length === 2
       && !hand.doubled
-      && hand.status === 'playing'
-      && handValue(hand.cards).total < 21,
+      && hand.status === 'playing',
     canSplit: state.phase === 'player'
       && hand.cards.length === 2
       && sameValue(hand.cards[0], hand.cards[1])
       && hand.status === 'playing'
-      && state.hands.length < 4,
+      && state.hands.length < 6,
   };
 }

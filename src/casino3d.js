@@ -637,13 +637,13 @@ export class Casino3D {
 
     const M = {
       skin: new THREE.MeshPhysicalMaterial({
-        color: 0xffffff, map: skinTex, vertexColors: true, roughness: 0.64, sheen: 0.08,
-        sheenColor: new THREE.Color('#ffd2b4'), sheenRoughness: 0.55,
-        clearcoat: 0.015, clearcoatRoughness: 0.5, envMapIntensity: 0.2,
+        color: 0xffffff, map: skinTex, bumpMap: skinTex, bumpScale: 0.012, vertexColors: true, roughness: 0.6, sheen: 0.05,
+        sheenColor: new THREE.Color('#ffd2b4'), sheenRoughness: 0.6,
+        clearcoat: 0.008, clearcoatRoughness: 0.55, envMapIntensity: 0.18,
       }),
       skinPlain: new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color().setStyle('#dfad92'), map: skinTex, roughness: 0.62, sheen: 0.1,
-        sheenColor: new THREE.Color('#ffd2b4'), sheenRoughness: 0.5, envMapIntensity: 0.25,
+        color: new THREE.Color().setStyle('#dfad92'), map: skinTex, bumpMap: skinTex, bumpScale: 0.008, roughness: 0.58, sheen: 0.06,
+        sheenColor: new THREE.Color('#ffd2b4'), sheenRoughness: 0.55, envMapIntensity: 0.22,
       }),
       skinShade: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#b98b74'), roughness: 0.6 }),
       shirt: new THREE.MeshPhysicalMaterial({
@@ -667,8 +667,8 @@ export class Casino3D {
         sheenColor: new THREE.Color('#8c2a3c'), sheenRoughness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5,
       }),
       hair: new THREE.MeshPhysicalMaterial({
-        color: 0xffffff, map: hairTex, roughness: 0.5, sheen: 0.34,
-        sheenColor: new THREE.Color('#6e4c31'), sheenRoughness: 0.45, clearcoat: 0.06, clearcoatRoughness: 0.5, envMapIntensity: 0.22,
+        color: 0xffffff, map: hairTex, roughness: 0.42, sheen: 0.55,
+        sheenColor: new THREE.Color('#9a6c45'), sheenRoughness: 0.38, clearcoat: 0.08, clearcoatRoughness: 0.45, envMapIntensity: 0.28,
       }),
       brow: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#2f1f16'), roughness: 0.78 }),
       lash: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#1e120c'), roughness: 0.7 }),
@@ -729,6 +729,28 @@ export class Casino3D {
     square.position.set(ppx, ppy + 0.007, torsoFrontZ(ppy, ppx) + 0.011);
     square.rotation.y = 0.44;
     g.add(square);
+
+    // catenella d'oro del taschino del gilet (dal bottone al taschino)
+    {
+      const chainPts = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10;
+        const x = 0.02 + (ppx - 0.02) * t;
+        const y = 1.11 + (ppy - 1.11) * t - Math.sin(t * Math.PI) * 0.05;
+        chainPts.push(new THREE.Vector3(x, y, torsoFrontZ(y, x) + 0.012));
+      }
+      const chain = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chainPts), 24, 0.0038, 6),
+        M.gold,
+      );
+      chain.castShadow = true;
+      g.add(chain);
+    }
+
+    // occhiello del bavero e spilla sul bavero sinistro
+    const lapelPin = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 10), M.gold);
+    lapelPin.position.set(-0.062, 1.415, torsoFrontZ(1.415, -0.062) + 0.014);
+    g.add(lapelPin);
 
     // colletto della camicia: fascia e due punte ripiegate
     const collarBand = new THREE.Mesh(
@@ -849,6 +871,7 @@ export class Casino3D {
     }
 
     // sopracciglia: archi assottigliati verso l'esterno
+    const brows = [];
     for (const sx of [-1, 1]) {
       const curve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(sx * 0.024, 0.053, 0.181),
@@ -857,7 +880,10 @@ export class Casino3D {
         new THREE.Vector3(sx * 0.092, 0.0575, 0.137),
         new THREE.Vector3(sx * 0.105, 0.051, 0.123),
       ]);
-      head.add(new THREE.Mesh(taperedTubeGeometry(curve, 0.0074, 0.002, 26, 6), M.brow));
+      const brow = new THREE.Mesh(taperedTubeGeometry(curve, 0.0074, 0.002, 26, 6), M.brow);
+      brow.castShadow = true;
+      head.add(brow);
+      brows.push(brow);
     }
 
     // orecchie con padiglione
@@ -961,14 +987,14 @@ export class Casino3D {
     armR.hand.rotation.set(-0.55, 0, -0.12);
     g.add(armL.shoulder, armR.shoulder);
 
-    // il croupier sta dietro il tavolo, in piedi
-    g.position.set(0, -1.1, -2.86);
-    g.scale.setScalar(1.55);
+    // il croupier sta dietro il tavolo, in piedi, più vicino e in evidenza
+    g.position.set(0, -1.82, -2.8);
+    g.scale.setScalar(1.85);
     this.scene.add(g);
 
     this.dealer = {
-      group: g, armL, armR, headPivot, head, eyes,
-      baseY: -1.1, blinkAt: 2.4, blinkT: 0, blinkDur: 0.16,
+      group: g, armL, armR, headPivot, head, eyes, brows,
+      baseY: -1.82, blinkAt: 2.4, blinkT: 0, blinkDur: 0.16,
       look: 0, saccX: 0, saccY: 0, saccTX: 0, saccTY: 0, saccT: 0.4, gazeYaw: 0, gazePitch: 0.12,
     };
   }
@@ -1561,6 +1587,12 @@ export class Casino3D {
       for (const e of d.eyes) {
         e.rotation.y = eyeYaw;
         e.rotation.x = eyePitch;
+      }
+
+      // sopracciglia: si alzano leggermente nel gesto di pesca
+      if (d.brows) {
+        const by = pulse * 0.0035;
+        for (const b of d.brows) b.position.y = by;
       }
 
       // battito di ciglia

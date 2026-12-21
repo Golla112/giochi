@@ -890,7 +890,7 @@ export class CasinoGame {
       const counts = {};
       const specs = [];
       (round.hands ?? []).forEach((h, i) => {
-        const si = used[Math.min(i, used.length - 1)] ?? 1;
+        const si = used[h.slot ?? i] ?? used[Math.min(i, used.length - 1)] ?? 1;
         const k = counts[si] ?? 0;
         counts[si] = k + 1;
         const stake = h.betCents ?? 0;
@@ -935,14 +935,18 @@ export class CasinoGame {
         });
       });
       const n = round.hands.length;
-      const centers = { 1: [0], 2: [-1.05, 1.05], 3: [-1.72, 0, 1.72], 4: [-2.32, -0.78, 0.78, 2.32] }[n] ?? [0];
+      const centers = {
+        1: [0], 2: [-1.05, 1.05], 3: [-1.72, 0, 1.72], 4: [-2.32, -0.78, 0.78, 2.32],
+        5: [-2.62, -1.31, 0, 1.31, 2.62], 6: [-2.78, -1.67, -0.56, 0.56, 1.67, 2.78],
+      }[n] ?? [0];
+      const gap = n >= 5 ? 0.54 : 0.78;
       round.hands.forEach((h, hi) => {
         const c0 = centers[hi] ?? 0;
         const len = h.cards.length;
         h.cards.forEach((c, ci) => {
           specs.push({
             key: `${g}:bj:h:${hi}:${ci}`, card: c, faceDown: !!c.hidden,
-            pos: { x: c0 + (ci - (len - 1) / 2) * 0.78, y: 0.036 + ci * 0.0006, z: 0.92 },
+            pos: { x: c0 + (ci - (len - 1) / 2) * gap, y: 0.036 + ci * 0.0006, z: 0.92 },
             flat: ((ci * 7 + hi * 3) % 5 - 2) * 0.035,
           });
         });
