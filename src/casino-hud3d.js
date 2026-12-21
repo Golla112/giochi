@@ -59,6 +59,8 @@ export class CasinoHUD {
     this.camPick = [];
     this.buttons = []; // bottoni mondo (sprite)
     this.rays = new THREE.Raycaster();
+    this.sideTex = new Map();
+    this.round = null;
 
     this.worldGroup = new THREE.Group();
     scene.add(this.worldGroup);
@@ -284,48 +286,104 @@ export class CasinoHUD {
   }
 
   #chipFace(color, label, selected) {
-    const c = makeCanvas(256, 256);
+    const c = makeCanvas(512, 512);
     const g = c.getContext('2d');
-    const cx = 128, cy = 132, r = 112;
-    // ombra/bordo
-    g.beginPath(); g.arc(cx, cy + 4, r + 6, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fill();
-    // corpo
-    const grad = g.createRadialGradient(cx - 36, cy - 44, 16, cx, cy, r);
-    grad.addColorStop(0, 'rgba(255,255,255,0.42)');
-    grad.addColorStop(0.35, color);
-    grad.addColorStop(1, 'rgba(0,0,0,0.35)');
+    const cx = 256, cy = 256, r = 236;
+    // ombra morbida sotto la fiche
+    g.beginPath(); g.arc(cx, cy + 10, r + 8, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(0,0,0,0.5)'; g.fill();
+    // corpo ceramico con luce dall'alto a sinistra
+    const body = g.createRadialGradient(cx - 70, cy - 90, 20, cx, cy, r);
+    body.addColorStop(0, '#ffffff');
+    body.addColorStop(0.12, color);
+    body.addColorStop(0.72, color);
+    body.addColorStop(1, 'rgba(0,0,0,0.55)');
     g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2);
     g.fillStyle = color; g.fill();
-    g.fillStyle = grad; g.fill();
-    // bordo e tacche
-    g.lineWidth = selected ? 12 : 8;
-    g.strokeStyle = selected ? '#35e0ff' : 'rgba(255,255,255,0.85)';
-    g.beginPath(); g.arc(cx, cy, r - 5, 0, Math.PI * 2); g.stroke();
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
+    g.fillStyle = body; g.fill();
+    // 8 inserti bianchi sul bordo, come una fiche da casino
+    g.save();
+    g.beginPath(); g.arc(cx, cy, r - 2, 0, Math.PI * 2); g.clip();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
       g.save();
-      g.translate(cx + Math.cos(a) * (r - 18), cy + Math.sin(a) * (r - 18));
+      g.translate(cx, cy);
       g.rotate(a);
-      g.fillStyle = 'rgba(255,255,255,0.92)';
-      g.fillRect(-4, -9, 8, 18);
+      const ins = g.createLinearGradient(0, -r, 0, -r + 78);
+      ins.addColorStop(0, '#fffdf4'); ins.addColorStop(1, '#d8d2c2');
+      g.fillStyle = ins;
+      g.beginPath();
+      g.moveTo(-34, -r + 6); g.lineTo(34, -r + 6);
+      g.lineTo(26, -r + 76); g.lineTo(-26, -r + 76);
+      g.closePath(); g.fill();
       g.restore();
     }
-    // cerchio interno
-    g.beginPath(); g.arc(cx, cy, r - 30, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(0,0,0,0.22)'; g.fill();
-    g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.4)'; g.stroke();
-    // € sopra il valore
+    g.restore();
+    // anelli incisi
+    g.lineWidth = 10; g.strokeStyle = selected ? '#35e0ff' : 'rgba(255,255,255,0.55)';
+    g.beginPath(); g.arc(cx, cy, r - 12, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.35)';
+    g.beginPath(); g.arc(cx, cy, r - 92, 0, Math.PI * 2); g.stroke();
+    // specchio interno
+    const inner = g.createRadialGradient(cx - 60, cy - 70, 10, cx, cy, r - 96);
+    inner.addColorStop(0, 'rgba(255,255,255,0.34)');
+    inner.addColorStop(0.5, 'rgba(255,255,255,0.08)');
+    inner.addColorStop(1, 'rgba(0,0,0,0.28)');
+    g.beginPath(); g.arc(cx, cy, r - 98, 0, Math.PI * 2);
+    g.fillStyle = inner; g.fill();
+    g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.stroke();
+    // riflesso lucido in alto
+    g.save();
+    g.beginPath(); g.arc(cx, cy, r - 20, 0, Math.PI * 2); g.clip();
+    const gloss = g.createLinearGradient(0, cy - r, 0, cy);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.38)');
+    gloss.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gloss;
+    g.beginPath(); g.ellipse(cx, cy - r * 0.62, r * 0.78, r * 0.42, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+    // euro e valore
     g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 8; g.shadowOffsetY = 3;
     g.fillStyle = 'rgba(255,255,255,0.95)';
-    g.font = '900 38px "Segoe UI", sans-serif';
-    g.fillText('€', cx, cy - 46);
+    g.font = '900 64px "Segoe UI", sans-serif';
+    g.fillText('€', cx, cy - 92);
     g.fillStyle = '#ffffff';
-    g.font = `900 ${label.length > 3 ? 46 : 62}px "Segoe UI", sans-serif`;
-    g.shadowColor = 'rgba(0,0,0,0.65)'; g.shadowBlur = 6; g.shadowOffsetY = 2;
-    g.fillText(label, cx, cy + 18);
+    g.font = `900 ${label.length > 3 ? 92 : 132}px "Segoe UI", sans-serif`;
+    g.fillText(label, cx, cy + 40);
     g.shadowColor = 'transparent';
     return c;
+  }
+
+  #chipSide(color) {
+    let t = this.sideTex.get(color);
+    if (t) return t;
+    const c = makeCanvas(512, 96);
+    const g = c.getContext('2d');
+    g.fillStyle = color; g.fillRect(0, 0, 512, 96);
+    // inserti bianchi lungo la circonferenza
+    for (let i = 0; i < 8; i++) {
+      const x = i * 64;
+      const grd = g.createLinearGradient(0, 0, 0, 96);
+      grd.addColorStop(0, '#fffdf4'); grd.addColorStop(1, '#d9d3c3');
+      g.fillStyle = grd;
+      g.fillRect(x + 12, 0, 30, 96);
+    }
+    // luce e ombra sul bordo
+    const sh = g.createLinearGradient(0, 0, 0, 96);
+    sh.addColorStop(0, 'rgba(255,255,255,0.38)');
+    sh.addColorStop(0.22, 'rgba(255,255,255,0.08)');
+    sh.addColorStop(0.55, 'rgba(0,0,0,0.04)');
+    sh.addColorStop(0.85, 'rgba(0,0,0,0.35)');
+    sh.addColorStop(1, 'rgba(0,0,0,0.55)');
+    g.fillStyle = sh; g.fillRect(0, 0, 512, 96);
+    g.fillStyle = 'rgba(0,0,0,0.22)';
+    g.fillRect(0, 0, 512, 5); g.fillRect(0, 91, 512, 5);
+    t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    this.sideTex.set(color, t);
+    return t;
   }
 
   #buildChips(st) {
@@ -333,36 +391,106 @@ export class CasinoHUD {
     const n = chips.length;
     for (let i = 0; i < n; i++) {
       const ch = chips[i];
-      const x = (i - (n - 1) / 2) * 0.48;
-      const z = 2.16;
-      const lift = ch.selected ? 0.075 : 0;
+      const x = (i - (n - 1) / 2) * 0.54;
+      const z = 2.18;
+      const lift = ch.selected ? 0.1 : 0;
       const group = new THREE.Group();
-      group.position.set(x, 0.045 + lift, z);
-      const color = new THREE.Color(ch.color || '#c0392b');
-      const geo = new THREE.CylinderGeometry(0.185, 0.185, 0.07, 40);
-      const face = this.#chipFace(ch.color || '#c0392b', ch.label ?? '', ch.selected);
+      group.position.set(x, 0.04 + lift, z);
+      const hex = ch.color || '#c0392b';
+      const color = new THREE.Color(hex);
+      const geo = new THREE.CylinderGeometry(0.205, 0.205, 0.092, 64);
+      const face = this.#chipFace(hex, ch.label ?? '', ch.selected);
       const topTex = new THREE.CanvasTexture(face);
       topTex.colorSpace = THREE.SRGBColorSpace;
-      const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4, metalness: 0.1, envMapIntensity: 0.5 });
-      const sideMat = new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(0.75), roughness: 0.5 });
-      const botMat = new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(0.6), roughness: 0.7 });
+      topTex.anisotropy = 8;
+      const sideTex = this.#chipSide(hex);
+      const topMat = new THREE.MeshStandardMaterial({
+        map: topTex, roughness: 0.32, metalness: 0.12, envMapIntensity: 0.85,
+      });
+      const sideMat = new THREE.MeshStandardMaterial({
+        map: sideTex, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.6,
+      });
+      const botMat = new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(0.55), roughness: 0.7 });
       const mesh = new THREE.Mesh(geo, [sideMat, topMat, botMat]);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.rotation.y = (i * 0.55) % (Math.PI * 2);
       mesh.userData = { action: { cs: 'chip', value: ch.value } };
       group.add(mesh);
+      // bordo smussato superiore
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.196, 0.018, 10, 56),
+        new THREE.MeshStandardMaterial({ color: color.clone().multiplyScalar(1.2), roughness: 0.35, metalness: 0.15 }),
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.046;
+      group.add(rim);
       this.worldGroup.add(group);
       this.pickables.push(mesh);
       if (ch.selected) {
         const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.205, 0.016, 10, 44),
-          new THREE.MeshBasicMaterial({ color: 0xffd36a }),
+          new THREE.TorusGeometry(0.24, 0.02, 12, 56),
+          new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.95 }),
         );
         ring.rotation.x = Math.PI / 2;
-        ring.position.set(x, 0.115, z);
+        ring.position.set(x, 0.03, z);
         ring.renderOrder = 20;
         this.worldGroup.add(ring);
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.255, 0.32, 48),
+          new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }),
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.set(x, 0.024, z);
+        halo.renderOrder = 19;
+        this.worldGroup.add(halo);
+      }
+    }
+  }
+
+  /** Le 3 caselle di puntata sul panno dei tavoli a carte. */
+  #buildSpots(st) {
+    if (this.game !== 'blackjack' && this.game !== 'setteemezzo') return;
+    const spots = st.cardSpots ?? [];
+    if (!spots.length) return;
+    const px = [274, 512, 750];
+    const py = 560;
+    for (const sp of spots) {
+      const wx = ((px[sp.index] ?? 512) / 1024 - 0.5) * 7.4;
+      const wz = (py / 692 - 0.5) * 5.0;
+      const active = !!sp.active;
+      const used = !!sp.used;
+      const col = active ? 0xffd36a : used ? 0x35e0ff : 0xcfe6da;
+      const op = active ? 0.95 : used ? 0.7 : 0.4;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.245, active ? 0.02 : 0.013, 12, 56),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false }),
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(wx, 0.025, wz);
+      ring.renderOrder = 15;
+      this.worldGroup.add(ring);
+      if (active) {
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.26, 0.34, 48),
+          new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false }),
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.set(wx, 0.023, wz);
+        halo.renderOrder = 14;
+        this.worldGroup.add(halo);
+      }
+      // area trasparente per selezionare la casella con il mouse
+      const hit = new THREE.Mesh(
+        new THREE.CircleGeometry(0.32, 24),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      hit.rotation.x = -Math.PI / 2;
+      hit.position.set(wx, 0.02, wz);
+      hit.userData = { action: st.setup === false ? null : { cs: 'spot', index: sp.index } };
+      if (hit.userData.action) {
+        this.worldGroup.add(hit);
+        this.pickables.push(hit);
       }
     }
   }
@@ -466,6 +594,7 @@ export class CasinoHUD {
     this.state = state;
     this.pickables = [];
     this.#disposeWorld();
+    this.#buildSpots(state);
     this.#buildChips(state);
     this.#buildButtons(state);
     this.#buildStatus(state);

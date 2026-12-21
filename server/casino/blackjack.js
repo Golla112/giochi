@@ -46,39 +46,46 @@ const sameValue = (a, b) => cardPoints(a) === cardPoints(b);
 /** Assicurazione: metà della puntata originale. */
 export const insuranceAmount = (betCents) => Math.max(1, Math.floor(betCents / 2));
 
-export function createBlackjack({ rand32, betCents, firstPlay = false }) {
+export function createBlackjack({ rand32, betCents, spots = null, firstPlay = false }) {
+  const stakes = (Array.isArray(spots) && spots.length ? spots : [betCents]).slice(0, 3);
+  const totalBet = stakes.reduce((s, v) => s + v, 0);
   const deck = shuffle(standardDeck(DECKS), rand32);
   const state = {
     game: 'blackjack',
     phase: 'player',
     firstPlay,
 
-    betCents,
-    totalStakeCents: betCents,
+    betCents: totalBet,
+    totalStakeCents: totalBet,
     totalWinCents: 0,
     insurance: 0,
     insuranceWinCents: 0,
     deck,
     dealer: [],
-    hands: [{ cards: [], betCents, status: 'playing', doubled: false, natural: false }],
+    hands: stakes.map((stake) => ({
+      cards: [], betCents: stake, status: 'playing', doubled: false, natural: false,
+    })),
     active: 0,
   };
 
-  const hand = state.hands[0];
-  hand.cards.push(draw(deck));
+  // distribuzione: una carta a ogni casella, carta scoperta del banco, poi
+  // la seconda carta a ogni casella e la carta coperta del banco.
+  for (const h of state.hands) h.cards.push(draw(deck));
   state.dealer.push(draw(deck));
-  hand.cards.push(draw(deck));
+  for (const h of state.hands) h.cards.push(draw(deck));
   state.dealer.push(draw(deck));
 
-  const pBJ = isNatural(hand.cards);
-  const dBJ = isNatural(state.dealer);
-  hand.natural = pBJ;
-
-  if (pBJ || dBJ) {
-    hand.status = pBJ ? (dBJ ? 'push' : 'blackjack') : 'stand';
-    settle(state);
-    return state;
+  for (const h of state.hands) {
+    const nat = isNatural(h.cards);
+    h.natural = nat;
+    if (nat) h.status = 'blackjack';
   }
+  const dBJ = isNatural(state.dealer);
+  if (dBJ) { settle(state); return state; }
+
+  const next = state.hands.findIndex((h) => h.status === 'playing');
+  if (next === -1) { settle(state); return state; }
+  state.active = next;
 
   // peek: con l'Asso scoperto si offre prima l'assicurazione, poi si controlla
   if (cardPoints(state.dealer[0]) === 11) state.phase = 'insurance';
@@ -87,8 +94,11 @@ export function createBlackjack({ rand32, betCents, firstPlay = false }) {
 
 /** Dopo l'assicurazione (o senza) il banco controlla il blackjack. */
 function resolvePeek(state) {
-  if (isNatural(state.dealer)) settle(state);
-  else state.phase = 'player';
+  if (isNatural(state.dealer)) { settle(state); return; }
+  const next = state.hands.findIndex((h) => h.status === 'playing');
+  if (next === -1) { settle(state); return; }
+  state.active = next;
+  state.phase = 'player';
 }
 
 /** Costo extra (in centesimi) di double/split/assicurazione. Lancia se la mossa non è legale. */

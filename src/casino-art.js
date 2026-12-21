@@ -2504,74 +2504,123 @@ const hex = (n) => `#${(n >>> 0).toString(16).padStart(6, '0')}`;
 export function chipCanvases(colorHex, label) {
   const base = hex(colorHex);
 
-  // faccia superiore (256×256)
-  const top = makeCanvas(256, 256);
+  // faccia superiore (512×512) in stile fiche da casinò
+  const top = makeCanvas(512, 512);
   const t = top.getContext('2d');
-  t.fillStyle = base;
-  t.fillRect(0, 0, 256, 256);
+  const cx = 256, cy = 256, r = 236;
   t.beginPath();
-  t.arc(128, 128, 124, 0, Math.PI * 2);
+  t.arc(cx, cy + 8, r + 8, 0, Math.PI * 2);
+  t.fillStyle = 'rgba(0,0,0,0.45)';
   t.fill();
-
-  // macchie bianche sul bordo
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.26;
+  // corpo con luce dall'alto
+  const body = t.createRadialGradient(cx - 70, cy - 90, 20, cx, cy, r);
+  body.addColorStop(0, 'rgba(255,255,255,0.85)');
+  body.addColorStop(0.16, base);
+  body.addColorStop(0.72, base);
+  body.addColorStop(1, 'rgba(0,0,0,0.55)');
+  t.beginPath();
+  t.arc(cx, cy, r, 0, Math.PI * 2);
+  t.fillStyle = base;
+  t.fill();
+  t.fillStyle = body;
+  t.fill();
+  // 8 inserti bianchi sul bordo
+  t.save();
+  t.beginPath();
+  t.arc(cx, cy, r - 2, 0, Math.PI * 2);
+  t.clip();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
     t.save();
-    t.translate(128, 128);
+    t.translate(cx, cy);
     t.rotate(a);
-    t.fillStyle = '#f6f1e4';
-    roundRect(t, -15, -124, 30, 30, 7);
+    const ins = t.createLinearGradient(0, -r, 0, -r + 78);
+    ins.addColorStop(0, '#fffdf4');
+    ins.addColorStop(1, '#d8d2c2');
+    t.fillStyle = ins;
+    t.beginPath();
+    t.moveTo(-34, -r + 6);
+    t.lineTo(34, -r + 6);
+    t.lineTo(26, -r + 76);
+    t.lineTo(-26, -r + 76);
+    t.closePath();
     t.fill();
     t.restore();
   }
-  // anello chiaro e cerchio interno
-  t.strokeStyle = 'rgba(255,255,255,0.85)';
+  t.restore();
+  // anelli incisi
+  t.lineWidth = 12;
+  t.strokeStyle = 'rgba(255,255,255,0.65)';
+  t.beginPath();
+  t.arc(cx, cy, r - 12, 0, Math.PI * 2);
+  t.stroke();
   t.lineWidth = 6;
+  t.strokeStyle = 'rgba(0,0,0,0.32)';
   t.beginPath();
-  t.arc(128, 128, 92, 0, Math.PI * 2);
+  t.arc(cx, cy, r - 94, 0, Math.PI * 2);
   t.stroke();
-  t.strokeStyle = 'rgba(0,0,0,0.28)';
-  t.lineWidth = 3;
+  // specchio interno
+  const inner = t.createRadialGradient(cx - 60, cy - 70, 10, cx, cy, r - 98);
+  inner.addColorStop(0, 'rgba(255,255,255,0.34)');
+  inner.addColorStop(0.5, 'rgba(255,255,255,0.08)');
+  inner.addColorStop(1, 'rgba(0,0,0,0.26)');
   t.beginPath();
-  t.arc(128, 128, 84, 0, Math.PI * 2);
-  t.stroke();
-
-  const inner = t.createRadialGradient(100, 96, 8, 128, 128, 84);
-  inner.addColorStop(0, 'rgba(255,255,255,0.35)');
-  inner.addColorStop(0.3, 'rgba(255,255,255,0.10)');
-  inner.addColorStop(1, 'rgba(0,0,0,0.22)');
+  t.arc(cx, cy, r - 100, 0, Math.PI * 2);
   t.fillStyle = inner;
-  t.beginPath();
-  t.arc(128, 128, 82, 0, Math.PI * 2);
   t.fill();
-
-  // valore
-  t.fillStyle = '#ffffff';
-  t.font = `bold ${String(label).length > 3 ? 58 : 86}px Arial, Helvetica, sans-serif`;
+  t.lineWidth = 3;
+  t.strokeStyle = 'rgba(255,255,255,0.35)';
+  t.stroke();
+  // riflesso lucido
+  t.save();
+  t.beginPath();
+  t.arc(cx, cy, r - 20, 0, Math.PI * 2);
+  t.clip();
+  const gloss = t.createLinearGradient(0, cy - r, 0, cy);
+  gloss.addColorStop(0, 'rgba(255,255,255,0.38)');
+  gloss.addColorStop(1, 'rgba(255,255,255,0)');
+  t.fillStyle = gloss;
+  t.beginPath();
+  t.ellipse(cx, cy - r * 0.62, r * 0.78, r * 0.42, 0, 0, Math.PI * 2);
+  t.fill();
+  t.restore();
+  // euro e valore
   t.textAlign = 'center';
   t.textBaseline = 'middle';
-  t.shadowColor = 'rgba(0,0,0,0.55)';
-  t.shadowBlur = 5;
-  t.shadowOffsetY = 2;
-  t.fillText(String(label), 128, 132);
+  t.shadowColor = 'rgba(0,0,0,0.6)';
+  t.shadowBlur = 8;
+  t.shadowOffsetY = 3;
+  t.fillStyle = 'rgba(255,255,255,0.95)';
+  t.font = '900 62px "Segoe UI", Arial, sans-serif';
+  t.fillText('€', cx, cy - 90);
+  t.fillStyle = '#ffffff';
+  t.font = `900 ${String(label).length > 3 ? 92 : 130}px "Segoe UI", Arial, sans-serif`;
+  t.fillText(String(label), cx, cy + 38);
+  t.shadowColor = 'transparent';
 
-  // lato (512×64): strisce bianche
-  const side = makeCanvas(512, 64);
+  // lato (512×96): inserti bianchi e luce sul bordo
+  const side = makeCanvas(512, 96);
   const s = side.getContext('2d');
   s.fillStyle = base;
-  s.fillRect(0, 0, 512, 64);
-  s.fillStyle = '#f6f1e4';
-  for (let i = 0; i < 6; i++) {
-    roundRect(s, i * (512 / 6) + 24, 0, 26, 64, 4);
-    s.fill();
+  s.fillRect(0, 0, 512, 96);
+  for (let i = 0; i < 8; i++) {
+    const grd = s.createLinearGradient(0, 0, 0, 96);
+    grd.addColorStop(0, '#fffdf4');
+    grd.addColorStop(1, '#d9d3c3');
+    s.fillStyle = grd;
+    s.fillRect(i * 64 + 12, 0, 30, 96);
   }
-  const sh = s.createLinearGradient(0, 0, 0, 64);
-  sh.addColorStop(0, 'rgba(255,255,255,0.28)');
-  sh.addColorStop(0.3, 'rgba(255,255,255,0.04)');
-  sh.addColorStop(0.75, 'rgba(0,0,0,0.12)');
-  sh.addColorStop(1, 'rgba(0,0,0,0.42)');
+  const sh = s.createLinearGradient(0, 0, 0, 96);
+  sh.addColorStop(0, 'rgba(255,255,255,0.38)');
+  sh.addColorStop(0.22, 'rgba(255,255,255,0.08)');
+  sh.addColorStop(0.55, 'rgba(0,0,0,0.04)');
+  sh.addColorStop(0.85, 'rgba(0,0,0,0.35)');
+  sh.addColorStop(1, 'rgba(0,0,0,0.55)');
   s.fillStyle = sh;
-  s.fillRect(0, 0, 512, 64);
+  s.fillRect(0, 0, 512, 96);
+  s.fillStyle = 'rgba(0,0,0,0.22)';
+  s.fillRect(0, 0, 512, 5);
+  s.fillRect(0, 91, 512, 5);
 
   return { top, side };
 }

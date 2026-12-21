@@ -115,10 +115,16 @@ export class CasinoGame {
     this.bet = this.cfg.defaultBet ?? 200;
     this.minBet = this.cfg.minBetCents ?? 50;
     this.maxTotal = this.cfg.maxTotalCents ?? 5000;
-    // Fiches selezionate per i tavoli a carte: si sommano fino alla puntata totale.
-    this.chipStack = this.game === 'blackjack' || this.game === 'setteemezzo'
-      ? [this.bet]
-      : [];
+    this.maxSpot = this.cfg.maxBetCents ?? 5000;
+    const cardsInit = this.game === 'blackjack' || this.game === 'setteemezzo';
+    // Tavoli a carte: fino a 3 caselle di puntata sul panno (sinistra, centro, destra).
+    this.spotPx = [274, 512, 750];
+    this.spotPy = 560;
+    this.activeSpot = 1;
+    this.spots = cardsInit ? [0, this.bet, 0] : [0, 0, 0];
+    this.spotStacks = cardsInit ? [[], [this.bet], []] : [[], [], []];
+    this.chipStack = cardsInit ? this.spotStacks[1] : [];
+    this.roundSlots = [];
 
     this.time = 0;
     this.gen = 0;
@@ -417,29 +423,12 @@ export class CasinoGame {
         value,
         label: chipLabel(value).replace(' €', ''),
         color: CHIP_COLORS[value] ?? C.gold,
-        selected: cardsTable ? this.chipStack.includes(value) : value === this.bet,
+        selected: cardsTable ? this.#activeStack().includes(value) : value === this.bet,
         onPress: () => {
           if (this.busy) return;
-          if (cardsTable) {
-            const total = this.#chipTotal();
-            if (total + value > this.maxTotal) {
-              this.#warn(`Puntata totale massima ${money(this.maxTotal)}`);
-              audio.play('stop');
-              return;
-            }
-            if (total + value > this.balance) {
-              this.#warn('Saldo insufficiente');
-              audio.play('stop');
-              return;
-            }
-            // Accumula la fiche: ogni clic somma il valore alla puntata.
-            this.chipStack.push(value);
-            this.bet = total + value;
-            audio.play('coin');
-          } else {
-            audio.play('click');
-            this.bet = value;
-          }
+          if (cardsTable) { this.#addCardChip(value); return; }
+          audio.play('click');
+          this.bet = value;
           this.#render();
         },
       });
@@ -466,9 +455,9 @@ export class CasinoGame {
       fill: 0x2a2038, stroke: 0x51416a, textColor: C.dim, bevel: false,
       onPress: () => {
         if (this.busy) return;
-        this.chipStack = [];
-        this.bet = 0;
+        this.#clearCardSpots();
         audio.play('click');
+        this.c3d?.syncChips(this.#setupChipSpecs());
         this.#render();
       },
     });
@@ -488,10 +477,74 @@ export class CasinoGame {
     return this.chipStack.reduce((s, v) => s + v, 0);
   }
 
+  #activeStack() {
+    return this.spotStacks[this.activeSpot] ?? [];
+  }
+
+  #cardTotal() {
+    return this.spots.reduce((s, v) => s + v, 0);
+  }
+
+  #spotWorld(i) {
+    return feltWorld(this.spotPx[i] ?? 512, this.spotPy);
+  }
+
+  /** Controlla se le caselle del tavolo a carte formano una puntata valida. */
+  #cardReady() {
+    const used = this.spots.filter((v) => v > 0);
+    if (!used.length) return { ok: false, reason: 'empty', total: 0, count: 0 };
+    if (used.some((v) => v < this.minBet)) return { ok: false, reason: 'min', total: this.#cardTotal(), count: used.length };
+    const total = this.#cardTotal();
+    if (total > this.maxTotal) return { ok: false, reason: 'max', total, count: used.length };
+    if (total > this.balance) return { ok: false, reason: 'funds', total, count: used.length };
+    return { ok: true, reason: '', total, count: used.length };
+  }
+
+  #setActiveSpot(i) {
+    if (this.busy || this.round) return;
+    if (i < 0 || i > 2) return;
+    this.activeSpot = i;
+    this.chipStack = this.spotStacks[i];
+    audio.play('click');
+    this.#render();
+  }
+
+  #addCardChip(value) {
+    if (this.busy) return;
+    const total = this.#cardTotal();
+    if (this.spots[this.activeSpot] + value > this.maxSpot) {
+      this.#warn(`Massimo ${money(this.maxSpot)} per casella`);
+      audio.play('stop');
+      return;
+    }
+    if (total + value > this.maxTotal) {
+      this.#warn(`Puntata totale massima ${money(this.maxTotal)}`);
+      audio.play('stop');
+      return;
+    }
+    if (total + value > this.balance) {
+      this.#warn('Saldo insufficiente');
+      audio.play('stop');
+      return;
+    }
+    this.spotStacks[this.activeSpot].push(value);
+    this.spots[this.activeSpot] += value;
+    this.chipStack = this.spotStacks[this.activeSpot];
+    audio.play('coin');
+    this.c3d?.syncChips(this.#setupChipSpecs());
+    this.#render();
+  }
+
+  #clearCardSpots() {
+    this.spots = [0, 0, 0];
+    this.spotStacks = [[], [], []];
+    this.chipStack = this.spotStacks[this.activeSpot];
+  }
+
   #paintChips() {
     const cardsTable = this.game === 'blackjack' || this.game === 'setteemezzo';
     for (const { value, btn } of this.chipBtns) {
-      const on = cardsTable ? this.chipStack.includes(value) : value === this.bet;
+      const on = cardsTable ? this.#activeStack().includes(value) : value === this.bet;
       btn.setSelected(on);
     }
     if (!this.chipsInfoBg) return;
@@ -503,10 +556,10 @@ export class CasinoGame {
     this.chipsInfoBg.roundRect(infoX + 4, this.chipsY + 2, 188, 22, 12)
       .fill({ color: 0xffffff, alpha: 0.04 });
     if (cardsTable) {
-      this.chipsInfoTitle.text = this.chipStack.length ? 'PUNTATA TOTALE' : 'NESSUNA FICHE';
-      this.chipsInfoValue.text = money(this.#chipTotal());
+      this.chipsInfoTitle.text = this.#cardTotal() > 0 ? 'PUNTATA TOTALE' : 'NESSUNA FICHE';
+      this.chipsInfoValue.text = money(this.#cardTotal());
       this.clearChipBtn.visible = true;
-      this.clearChipBtn.setEnabled(this.chipStack.length > 0 && !this.busy);
+      this.clearChipBtn.setEnabled(this.#cardTotal() > 0 && !this.busy);
     } else {
       this.chipsInfoTitle.text = 'FICHE SELEZIONATA';
       this.chipsInfoValue.text = money(this.bet);
@@ -626,17 +679,17 @@ export class CasinoGame {
   async #start(payload) {
     if (this.busy) return;
     if (this.game === 'blackjack' || this.game === 'setteemezzo') {
-      if (this.bet < this.minBet) {
-        this.#warn(`Scegli almeno una fiche da ${money(this.minBet)}`);
+      const cr = this.#cardReady();
+      if (!cr.ok) {
+        if (cr.reason === 'min') this.#warn(`Scegli almeno una fiche da ${money(this.minBet)}`);
+        else if (cr.reason === 'max') this.#warn(`Puntata totale massima ${money(this.maxTotal)}`);
+        else if (cr.reason === 'funds') this.#warn('Saldo insufficiente: ricarica o scegli una fiche più bassa');
+        else this.#warn(`Tocca una casella e aggiungi almeno ${money(this.minBet)}`);
         audio.play('stop');
         return;
       }
-      if (this.bet > this.balance) {
-        this.#warn('Saldo insufficiente: ricarica o scegli una fiche più bassa');
-        audio.play('stop');
-        return;
-      }
-      payload = { betCents: this.bet };
+      this.roundSlots = this.spots.map((v, i) => (v > 0 ? i : -1)).filter((i) => i >= 0);
+      payload = { spots: this.roundSlots.map((i) => this.spots[i]) };
     } else if (this.game === 'baccarat') {
       const total = this.#baccaratTotal();
       if (total < 1) return;
@@ -720,6 +773,7 @@ export class CasinoGame {
     this.revealed = true;
     this.revealAt = 0;
     this.gen += 1;
+    this.roundSlots = [];
     this.c3d?.syncCards([], { sicilian: this.game === 'setteemezzo' });
     this.c3d?.syncChips(this.#setupChipSpecs());
     this.#render();
@@ -782,12 +836,20 @@ export class CasinoGame {
   #setupChipSpecs() {
     const g = this.gen + 1; // il prossimo round userà queste stesse chiavi
     if (this.game === 'blackjack' || this.game === 'setteemezzo') {
-      const pos = feltWorld(512, 600);
-      return this.chipStack.map((v, i) => ({
-        key: `${g}:card:${i}`,
-        pos: { x: pos.x, y: pos.y + i * 0.055, z: pos.z },
-        color: chipColor(v),
-      }));
+      const specs = [];
+      for (let s = 0; s < 3; s++) {
+        const stack = this.spotStacks[s] ?? [];
+        if (!stack.length) continue;
+        const pos = this.#spotWorld(s);
+        stack.forEach((v, k) => {
+          specs.push({
+            key: `${g}:spot:${s}:${k}`,
+            pos: { x: pos.x, y: 0.04 + k * 0.065, z: pos.z },
+            color: chipColor(v),
+          });
+        });
+      }
+      return specs;
     }
     if (this.game === 'baccarat') {
       return ['player', 'banker', 'tie']
@@ -805,10 +867,23 @@ export class CasinoGame {
   #syncChipSpecsFor(round) {
     const g = this.gen;
     if (round.game === 'blackjack' || round.game === 'setteemezzo') {
-      const pos = feltWorld(512, 600);
-      const stake = round.totalStakeCents ?? round.betCents ?? 0;
-      if (!(stake > 0)) return [];
-      return [{ key: `${g}:card:0`, pos: { x: pos.x, y: pos.y, z: pos.z }, color: chipColor(stake) }];
+      const used = this.roundSlots.length ? this.roundSlots : [1];
+      const counts = {};
+      const specs = [];
+      (round.hands ?? []).forEach((h, i) => {
+        const si = used[Math.min(i, used.length - 1)] ?? 1;
+        const k = counts[si] ?? 0;
+        counts[si] = k + 1;
+        const stake = h.betCents ?? 0;
+        if (!(stake > 0)) return;
+        const pos = this.#spotWorld(si);
+        specs.push({
+          key: `${g}:rcard:${i}`,
+          pos: { x: pos.x, y: 0.04 + k * 0.065, z: pos.z },
+          color: chipColor(stake),
+        });
+      });
+      return specs;
     }
     if (round.game === 'baccarat') {
       return round.bets
@@ -879,11 +954,17 @@ export class CasinoGame {
           pos: { x: (i - (dl - 1) / 2) * 0.74, y: 0.036, z: -0.62 }, flat: (i - (dl - 1) / 2) * 0.06,
         });
       });
-      const pl = round.player.cards.length;
-      round.player.cards.forEach((c, i) => {
-        specs.push({
-          key: `${g}:sm:p:${i}`, card: c, faceDown: false,
-          pos: { x: (i - (pl - 1) / 2) * 0.72, y: 0.036 + i * 0.0006, z: 0.94 }, flat: (i - 0.5) * 0.05,
+      const n = round.hands.length;
+      const centers = { 1: [0], 2: [-1.05, 1.05], 3: [-1.72, 0, 1.72] }[n] ?? [0];
+      round.hands.forEach((h, hi) => {
+        const c0 = centers[hi] ?? 0;
+        const len = h.cards.length;
+        h.cards.forEach((c, ci) => {
+          specs.push({
+            key: `${g}:sm:h:${hi}:${ci}`, card: c, faceDown: false,
+            pos: { x: c0 + (ci - (len - 1) / 2) * 0.72, y: 0.036 + ci * 0.0006, z: 0.94 },
+            flat: ((ci * 7 + hi * 3) % 5 - 2) * 0.045,
+          });
         });
       });
       const res = this.c3d?.syncCards(specs, { sicilian: true, step: 0.2, startDelay: 0.08 }) ?? { added: 0, total: 0 };
@@ -1038,12 +1119,27 @@ export class CasinoGame {
     return { text: `${label} · HAI PERSO ${signed(net)}`, tone: 'lose' };
   }
 
+  #smHandsSummary(r) {
+    return (r.hands ?? []).map((h, i) => {
+      const parts = [`MANO ${i + 1}: ${half(h.total)}${h.reale ? ' REALE' : ''}`];
+      if (h.busted) parts.push('SBALLATA');
+      if (h.result === 'win') parts.push('VINTA');
+      else if (h.result === 'lose') parts.push('PERSA');
+      return parts.join(' ');
+    }).join('   ');
+  }
+
   #setteResult(r) {
-    const net = r.winCents - r.betCents;
-    if (r.result === 'win') {
-      return { text: r.player.reale ? `SETTE E MEZZO REALE! HAI VINTO ${signed(net)}` : `HAI VINTO ${signed(net)}`, tone: 'win' };
+    const totalStake = r.totalStakeCents ?? r.betCents ?? 0;
+    const totalWin = r.totalWinCents ?? r.winCents ?? 0;
+    const net = totalWin - totalStake;
+    const reale = (r.hands ?? []).some((h) => h.reale && h.result === 'win');
+    const allBust = (r.hands ?? []).length > 0 && r.hands.every((h) => h.busted);
+    if (net > 0) {
+      return { text: reale ? `SETTE E MEZZO REALE! HAI VINTO ${signed(net)}` : `HAI VINTO ${signed(net)}`, tone: 'win' };
     }
-    if (r.busted) return { text: `SBALLATO! HAI PERSO ${signed(net)}`, tone: 'lose' };
+    if (net === 0 && totalWin > 0) return { text: `PAREGGIO · ${money(totalWin)}`, tone: 'push' };
+    if (allBust) return { text: `SBALLATO! HAI PERSO ${signed(net)}`, tone: 'lose' };
     return { text: `VINCE IL BANCO · HAI PERSO ${signed(net)}`, tone: 'lose' };
   }
 
@@ -1105,7 +1201,7 @@ export class CasinoGame {
     } else if (this.game === 'blackjack') {
       if (!r) {
         info = 'FAI LA TUA PUNTATA';
-        detail = 'Scegli le fiches e tocca SCOMMETTI';
+        detail = 'Tocca una casella sul panno e aggiungi le fiches (fino a 3)';
       } else if (r.phase === 'insurance') {
         info = 'ASSICURAZIONE?';
         fill = C.gold;
@@ -1138,21 +1234,23 @@ export class CasinoGame {
     } else if (this.game === 'setteemezzo') {
       if (!r) {
         info = 'FAI LA TUA PUNTATA';
-        detail = 'Scegli le fiches e tocca SCOMMETTI';
+        detail = 'Tocca una casella sul panno e aggiungi le fiches (fino a 3)';
       } else if (r.phase === 'player') {
-        info = `IL TUO PUNTEGGIO: ${half(r.player.total)}${r.player.reale ? ' · REALE' : ''}`;
-        fill = r.player.total === 7.5 ? C.gold : C.text;
-        const hint = r.player.cards.length === 1
-          ? (r.player.cards[0].r === 'R' && r.player.cards[0].s === 'D'
+        const h = r.hands?.[r.activeHand] ?? r.hands?.[0] ?? { cards: [], total: 0 };
+        const multi = r.hands.length > 1 ? `MANO ${r.activeHand + 1} DI ${r.hands.length} · ` : 'IL TUO PUNTEGGIO: ';
+        info = `${multi}${half(h.total)}${h.reale ? ' · REALE' : ''}`;
+        fill = h.total === 7.5 ? C.gold : C.text;
+        const hint = h.cards.length === 1
+          ? (h.cards[0].r === 'R' && h.cards[0].s === 'D'
             ? 'Hai la matta: da sola vale mezzo punto, pesca una carta'
             : 'Chiedi CARTA oppure STAI')
           : 'Chiedi CARTA oppure STAI: oltre 7,5 sballi';
         detail = `BANCO ${this.#smDealerShown(r)}   ·   ${hint}`;
       } else if (!this.revealed) {
         info = 'IL BANCO SCOPRE…';
-        detail = `IL TUO PUNTEGGIO: ${half(r.player.total)}   ·   BANCO ${this.#smDealerShown(r)}`;
+        detail = `BANCO ${this.#smDealerShown(r)}`;
       } else {
-        detail = `TU ${half(r.player.total)}${r.player.reale ? ' REALE' : ''}${r.busted ? ' (SBALLATO)' : ''} · BANCO ${half(r.dealer.total)}${r.dealer.reale ? ' REALE' : ''}${r.dealer.total > 7.5 ? ' (SBALLATO)' : ''}`;
+        detail = `BANCO ${half(r.dealer.total)}${r.dealer.reale ? ' REALE' : ''}${r.dealer.total > 7.5 ? ' (SBALLATO)' : ''}   ·   ${this.#smHandsSummary(r)}`;
       }
     } else if (this.game === 'roulette') {
       if (!r) {
@@ -1213,25 +1311,11 @@ export class CasinoGame {
   #tapChip(value) {
     if (this.busy) return;
     if (this.game === 'blackjack' || this.game === 'setteemezzo') {
-      const total = this.#chipTotal();
-      if (total + value > this.maxTotal) {
-        this.#warn(`Puntata totale massima ${money(this.maxTotal)}`);
-        audio.play('stop');
-        return;
-      }
-      if (total + value > this.balance) {
-        this.#warn('Saldo insufficiente');
-        audio.play('stop');
-        return;
-      }
-      this.chipStack.push(value);
-      this.bet = total + value;
-      audio.play('coin');
-      this.c3d?.syncChips(this.#setupChipSpecs());
-    } else {
-      this.bet = value;
-      audio.play('click');
+      this.#addCardChip(value);
+      return;
     }
+    this.bet = value;
+    audio.play('click');
     this.#render();
   }
 
@@ -1254,6 +1338,7 @@ export class CasinoGame {
 
   #onHudHit(hit) {
     if (hit.cs === 'felt') { this.#onFeltPick(hit.px, hit.py); return; }
+    if (hit.cs === 'spot') { this.#setActiveSpot(Number(hit.index)); return; }
     if (hit.cs === 'back') { audio.play('click'); this.onExit?.(); return; }
     this.#onSlipClick(hit);
   }
@@ -1319,8 +1404,7 @@ export class CasinoGame {
     }
     if (cs === 'clear-card') {
       if (this.busy) return;
-      this.chipStack = [];
-      this.bet = 0;
+      this.#clearCardSpots();
       audio.play('click');
       this.c3d?.syncChips(this.#setupChipSpecs());
       this.#render();
@@ -1330,8 +1414,14 @@ export class CasinoGame {
       if (this.busy) return;
       audio.play('click');
       if (ds.kind === 'cards') {
-        this.chipStack = [];
-        this.bet = 0;
+        if (ds.spot !== undefined) {
+          const i = Number(ds.spot);
+          this.spots[i] = 0;
+          this.spotStacks[i] = [];
+          this.chipStack = this.spotStacks[this.activeSpot];
+        } else {
+          this.#clearCardSpots();
+        }
         this.c3d?.syncChips(this.#setupChipSpecs());
       } else if (ds.kind === 'baccarat') {
         this.placed[ds.key] = 0;
@@ -1347,8 +1437,7 @@ export class CasinoGame {
       if (this.busy) return;
       audio.play('click');
       if (cardsTable) {
-        this.chipStack = [];
-        this.bet = 0;
+        this.#clearCardSpots();
         this.c3d?.syncChips(this.#setupChipSpecs());
         this.#render();
       } else if (this.game === 'baccarat') {
@@ -1380,13 +1469,33 @@ export class CasinoGame {
     const push = (s) => selections.push(s);
 
     if (cardsTable) {
-      const stake = r ? (r.totalStakeCents ?? r.betCents ?? 0) : this.#chipTotal();
-      if (stake > 0) {
-        const hands = r?.hands?.length > 1 ? ` · ${r.hands.length} MANI` : '';
-        push({
-          market: `${TITLES[this.game]} · MANO`, title: `Puntata singola${hands}`,
-          quota: 2, stake, potential: Math.round(stake * 2),
-          removeData: setup ? { kind: 'cards' } : null,
+      if (r) {
+        const list = r.hands ?? [];
+        if (list.length <= 1) {
+          const stake = r.totalStakeCents ?? r.betCents ?? 0;
+          if (stake > 0) {
+            push({
+              market: `${TITLES[this.game]} · MANO`, title: 'Puntata singola',
+              quota: 2, stake, potential: Math.round(stake * 2), removeData: null,
+            });
+          }
+        } else {
+          list.forEach((h, i) => {
+            if (!(h.betCents > 0)) return;
+            push({
+              market: `${TITLES[this.game]} · MANO ${i + 1}`, title: `Puntata casella ${i + 1}`,
+              quota: 2, stake: h.betCents, potential: Math.round(h.betCents * 2), removeData: null,
+            });
+          });
+        }
+      } else {
+        this.spots.forEach((stake, i) => {
+          if (!(stake > 0)) return;
+          push({
+            market: `${TITLES[this.game]} · CASELLA ${i + 1}`, title: `Casella ${i + 1}`,
+            quota: 2, stake, potential: Math.round(stake * 2),
+            removeData: { kind: 'cards', spot: i },
+          });
         });
       }
     } else if (this.game === 'baccarat') {
@@ -1430,8 +1539,12 @@ export class CasinoGame {
     }
 
     const actions = [];
-    const readyCard = this.bet >= this.minBet && this.bet <= this.balance;
+    const cardReady = this.#cardReady();
+    const readyCard = cardReady.ok;
     const readyZones = totalStake > 0 && totalStake <= this.balance;
+    const cardSub = readyCard
+      ? `${money(cardReady.total)}${cardReady.count > 1 ? ` · ${cardReady.count} caselle` : ''} · Vincita potenziale ${money(Math.round(cardReady.total * 2))}`
+      : (cardReady.reason === 'funds' ? 'Saldo insufficiente' : cardReady.reason === 'min' ? `Minimo ${money(this.minBet)} per casella` : 'Tocca una casella e aggiungi le fiches');
 
     if (setup) {
       if (this.balance < this.minBet) {
@@ -1439,10 +1552,10 @@ export class CasinoGame {
       } else if (cardsTable) {
         actions.push({
           cs: 'start', label: 'SCOMMETTI',
-          sub: readyCard ? `${money(this.bet)} · Vincita potenziale ${money(Math.round(this.bet * 2))}` : (this.bet < this.minBet ? 'Tocca una fiche per puntare' : 'Saldo insufficiente'),
+          sub: cardSub,
           style: 'primary', wide: true, disabled: this.busy || !readyCard,
         });
-        if (chipTotal > 0) actions.push({ cs: 'clear-card', label: 'ANNULLA PUNTATA', style: 'ghost', wide: true, disabled: this.busy });
+        if (this.#cardTotal() > 0) actions.push({ cs: 'clear-card', label: 'ANNULLA PUNTATA', style: 'ghost', wide: true, disabled: this.busy });
       } else {
         actions.push({
           cs: 'start', label: 'SCOMMETTI',
@@ -1483,7 +1596,7 @@ export class CasinoGame {
       } else if (cardsTable) {
         actions.push({
           cs: 'reset', label: 'NUOVA MANO',
-          sub: readyCard ? `Puntata ${money(this.bet)}` : 'Aggiungi le fiches per puntare',
+          sub: readyCard ? `Puntata ${money(cardReady.total)}` : 'Aggiungi le fiches per puntare',
           style: 'primary', wide: true, disabled: this.busy || !readyCard,
         });
       } else {
@@ -1519,10 +1632,14 @@ export class CasinoGame {
         value,
         label: chipLabel(value).replace(' €', ''),
         color: `#${(CHIP_COLORS[value] ?? 0xe8b84b).toString(16).padStart(6, '0')}`,
-        selected: cardsTable ? this.chipStack.includes(value) : value === this.bet,
+        selected: cardsTable ? this.#activeStack().includes(value) : value === this.bet,
       })),
       bet: this.bet,
-      chipTotal,
+      chipTotal: cardsTable && setup ? this.#cardTotal() : chipTotal,
+      cardSpots: cardsTable && setup
+        ? this.spots.map((stake, i) => ({ index: i, stake, active: i === this.activeSpot, used: stake > 0 }))
+        : [],
+      activeSpot: this.activeSpot,
       history: this.history.slice(0, 10),
       actions,
       balanceText: money(this.balance),
@@ -1597,11 +1714,11 @@ export class CasinoGame {
     const r = this.round;
     if (!r) {
       if (this.balance < this.minBet) { this.#reloadRow(990); return; }
-      const ready = this.bet >= this.minBet && this.bet <= this.balance;
+      const cr = this.#cardReady();
       this.#mkBtn({
         x: 16, y: 1080, w: 688, h: 84, label: 'DISTRIBUISCI',
-        sub: ready ? `Puntata ${money(this.bet)}` : (this.bet < this.minBet ? 'Aggiungi le fiches per puntare' : `Saldo insufficiente · ${money(this.bet)}`),
-        fontSize: 24, tone: 'primary', enabled: ready,
+        sub: cr.ok ? `Puntata ${money(cr.total)}` : (cr.reason === 'funds' ? `Saldo insufficiente · ${money(cr.total)}` : 'Aggiungi le fiches per puntare'),
+        fontSize: 24, tone: 'primary', enabled: cr.ok,
         onPress: () => this.#start({}),
       });
       return;
@@ -1655,11 +1772,11 @@ export class CasinoGame {
     }
 
     if (this.balance < this.minBet) { this.#reloadRow(1000); return; }
-    const readyNext = this.bet >= this.minBet && this.bet <= this.balance;
+    const nextReady = this.#cardReady();
     this.#mkBtn({
       x: 16, y: 1080, w: 688, h: 84, label: 'NUOVA MANO',
-      sub: readyNext ? `Puntata ${money(this.bet)}` : 'Aggiungi le fiches per puntare',
-      fontSize: 24, tone: 'primary', enabled: readyNext, onPress: () => this.#reset(),
+      sub: nextReady.ok ? `Puntata ${money(nextReady.total)}` : 'Aggiungi le fiches per puntare',
+      fontSize: 24, tone: 'primary', enabled: nextReady.ok, onPress: () => this.#reset(),
     });
   }
 

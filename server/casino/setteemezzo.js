@@ -6,8 +6,11 @@
  * pescare almeno un'altra carta), insieme ad altre carte vale il valore
  * più alto possibile senza superare 7 e mezzo.
  *
+ * Si può giocare su 1, 2 o 3 caselle: ognuna è una mano separata contro lo
+ * stesso banco, con la propria puntata.
+ *
  * Regole:
- * - Il giocatore riceve una carta scoperta, il banco una coperta.
+ * - Ogni casella riceve una carta scoperta, il banco una coperta.
  * - Il giocatore può chiedere carta oppure stare; oltre 7,5 sballa e perde.
  * - Il banco scopre e pesca finché non arriva almeno a 6 (sta da 6 in su:
  *   6, 6,5, 7, 7,5). È la regola del tavolo che tiene il banco in utile:
@@ -39,24 +42,37 @@ export function smTotal(cards) {
 /** 7 e mezzo "reale": esattamente due carte. */
 export const isReale = (cards) => cards.length === 2 && smTotal(cards) === 7.5;
 
-export function createSetteMezzo({ rand32, betCents, firstPlay = false }) {
+export function createSetteMezzo({ rand32, betCents, spots = null, firstPlay = false }) {
+  const stakes = (Array.isArray(spots) && spots.length ? spots : [betCents]).slice(0, 3);
+  const totalBet = stakes.reduce((s, v) => s + v, 0);
   const deck = shuffle(sicilianDeck(), rand32);
   const state = {
     game: 'setteemezzo',
     phase: 'player',
     firstPlay,
 
-    betCents,
-    totalStakeCents: betCents,
+    betCents: totalBet,
+    totalStakeCents: totalBet,
     totalWinCents: 0,
     winCents: 0,
-    result: null,
-    busted: false,
     deck,
-    player: [draw(deck)],
     dealer: [draw(deck)],
+    hands: stakes.map((stake) => ({
+      cards: [draw(deck)],
+      betCents: stake,
+      status: 'playing',
+      busted: false,
+      result: null,
+      winCents: 0,
+    })),
+    active: 0,
   };
-  if (smTotal(state.player) === 7.5) finish(state);
+  for (const h of state.hands) {
+    if (smTotal(h.cards) === 7.5) h.status = 'stand';
+  }
+  const next = state.hands.findIndex((h) => h.status === 'playing');
+  if (next === -1) finish(state);
+  else state.active = next;
   return state;
 }
 
@@ -64,55 +80,74 @@ export function setteMezzoAction(state, action) {
   if (state.phase !== 'player') {
     throw Object.assign(new Error('La mano è chiusa'), { status: 409, code: 'NO_ROUND' });
   }
+  const hand = state.hands[state.active];
   if (action === 'card') {
-    state.player.push(draw(state.deck));
-    const total = smTotal(state.player);
+    hand.cards.push(draw(state.deck));
+    const total = smTotal(hand.cards);
     if (total > 7.5) {
-      state.busted = true;
-      finish(state);
+      hand.busted = true;
+      hand.status = 'bust';
     } else if (total === 7.5) {
-      finish(state);
+      hand.status = 'stand';
     }
+    advance(state);
     return;
   }
   if (action === 'stand') {
-    finish(state);
+    hand.status = 'stand';
+    advance(state);
     return;
   }
   throw Object.assign(new Error('Azione non valida'), { status: 400, code: 'ILLEGAL' });
 }
 
+function advance(state) {
+  for (let i = state.active + 1; i < state.hands.length; i++) {
+    if (state.hands[i].status === 'playing') {
+      state.active = i;
+      return;
+    }
+  }
+  finish(state);
+}
+
 function finish(state) {
-  if (!state.busted) {
+  const anyLive = state.hands.some((h) => !h.busted && smTotal(h.cards) <= 7.5);
+  if (anyLive) {
     while (smTotal(state.dealer) < 6) state.dealer.push(draw(state.deck));
   }
 
-  const p = smTotal(state.player);
   const d = smTotal(state.dealer);
-  const pReale = isReale(state.player);
   const dReale = isReale(state.dealer);
-  const playerBust = state.busted || p > 7.5;
   const dealerBust = d > 7.5;
 
-  let playerWins = false;
-  if (!playerBust) {
-    if (dealerBust) playerWins = true;
-    else if (pReale && !dReale) playerWins = true;
-    else if (dReale) playerWins = false;
-    else playerWins = p > d;
+  let totalWin = 0;
+  for (const h of state.hands) {
+    const p = smTotal(h.cards);
+    const pReale = isReale(h.cards);
+    const playerBust = h.busted || p > 7.5;
+
+    let playerWins = false;
+    if (!playerBust) {
+      if (dealerBust) playerWins = true;
+      else if (pReale && !dReale) playerWins = true;
+      else if (dReale) playerWins = false;
+      else playerWins = p > d;
+    }
+    if (state.firstPlay) playerWins = false;
+
+    h.result = playerWins ? 'win' : 'lose';
+    h.winCents = playerWins ? h.betCents * (pReale ? 3 : 2) : 0;
+    totalWin += h.winCents;
   }
 
-  if (state.firstPlay) playerWins = false;
-
-  state.result = playerWins ? 'win' : 'lose';
-  state.winCents = playerWins ? state.betCents * (pReale ? 3 : 2) : 0; // reale 2:1, altrimenti 1:1
-  state.totalWinCents = state.winCents;
+  state.winCents = totalWin;
+  state.totalWinCents = totalWin;
   state.phase = 'settled';
 }
 
 export function setteMezzoView(state) {
   const hide = state.phase === 'player';
-  const pTotal = smTotal(state.player);
   const dTotal = smTotal(state.dealer);
   return {
     game: 'setteemezzo',
@@ -121,14 +156,26 @@ export function setteMezzoView(state) {
     totalStakeCents: state.totalStakeCents,
     totalWinCents: state.totalWinCents,
     winCents: state.winCents,
-    busted: state.busted,
-    result: state.result,
-    player: { cards: state.player, total: pTotal, reale: isReale(state.player) },
     dealer: {
       cards: state.dealer.map((c, i) => (hide && i === 0 ? { hidden: true } : c)),
       total: hide ? null : dTotal,
       reale: hide ? false : isReale(state.dealer),
     },
+    hands: state.hands.map((h, i) => {
+      const total = smTotal(h.cards);
+      return {
+        index: i,
+        cards: h.cards,
+        betCents: h.betCents,
+        total,
+        reale: isReale(h.cards),
+        busted: h.busted || total > 7.5,
+        status: h.status,
+        result: h.result,
+        winCents: h.winCents ?? 0,
+      };
+    }),
+    activeHand: state.active,
     canCard: state.phase === 'player',
     canStand: state.phase === 'player',
   };

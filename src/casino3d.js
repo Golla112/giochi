@@ -1314,15 +1314,22 @@ export class Casino3D {
     const color = spec.color ?? 0xc0392b;
     const label = CHIP_LABELS[color] ?? '';
     const texs = this.#chipTextures(color, label);
-    const geo = new THREE.CylinderGeometry(0.165, 0.165, 0.05, 44);
-    const sideMat = new THREE.MeshStandardMaterial({ map: texs.side, roughness: 0.46, envMapIntensity: 0.5 });
-    const topMat = new THREE.MeshStandardMaterial({ map: texs.top, roughness: 0.4, envMapIntensity: 0.7 });
-    const bottomMat = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
+    const geo = new THREE.CylinderGeometry(0.18, 0.18, 0.065, 56);
+    const sideMat = new THREE.MeshStandardMaterial({ map: texs.side, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.6 });
+    const topMat = new THREE.MeshStandardMaterial({ map: texs.top, roughness: 0.34, metalness: 0.12, envMapIntensity: 0.85 });
+    const bottomMat = new THREE.MeshStandardMaterial({ color, roughness: 0.65 });
     const mesh = new THREE.Mesh(geo, [sideMat, topMat, bottomMat]);
     mesh.castShadow = true;
 
     const group = new THREE.Group();
     group.add(mesh);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.172, 0.012, 10, 48),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(1.2), roughness: 0.36, metalness: 0.15 }),
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.033;
+    group.add(rim);
 
     const pos = new THREE.Vector3(spec.pos.x, spec.pos.y + 0.02, spec.pos.z);
     group.position.set(pos.x, pos.y + 0.9, pos.z);

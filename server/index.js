@@ -293,8 +293,8 @@ app.post('/api/casino/:game/start', rlSpin, handle(async (req, res) => {
   if (!isCasino(game)) throw new GameError(404, 'Gioco non trovato');
   const sessionId = cleanRef(req.body?.sessionId);
   if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
-  const { betCents, bets } = req.body ?? {};
-  res.json(await casino.start(sessionId, game, { betCents, bets }));
+  const { betCents, bets, spots } = req.body ?? {};
+  res.json(await casino.start(sessionId, game, { betCents, bets, spots }));
 }));
 
 app.post('/api/casino/:game/action', rlSpin, handle(async (req, res) => {

@@ -36,8 +36,10 @@ export const CASINO_GAMES = [
     defaultBet: 200,
     minBetCents: 50,
     maxBetCents: 5000,
+    maxTotalCents: 15000,
     rules: [
       '6 mazzi da 52 carte, mescolati a ogni mano.',
+      'Puoi piazzare fiches su 1, 2 o 3 caselle: ognuna è una mano separata contro lo stesso banco.',
       'Il banco sta su tutte le 17, anche morbide.',
       'Con un Asso o un 10 scoperto il banco controlla subito il blackjack: se ce l\'ha, la mano finisce.',
       'Assicurazione: con l\'Asso scoperto puoi puntare metà della puntata; se il banco ha blackjack paga 2 a 1.',
@@ -99,8 +101,10 @@ export const CASINO_GAMES = [
     defaultBet: 200,
     minBetCents: 50,
     maxBetCents: 5000,
+    maxTotalCents: 15000,
     rules: [
       'Mazzo siciliano da 40 carte: Denari, Coppe, Spade e Bastoni.',
+      'Puoi piazzare fiches su 1, 2 o 3 caselle: ognuna è una mano separata contro lo stesso banco.',
       'I numeri da 1 a 7 valgono il loro numero; Fante, Cavallo e Re valgono mezzo punto.',
       'Il Re di Denari è la matta: da sola vale mezzo punto; con altre carte prende il valore più alto senza superare 7,5.',
       'Chiedi carta o stai. Oltre 7,5 sballi e perdi. Il banco pesca sotto 6 e sta da 6 in su (6, 6,5, 7, 7,5).',
@@ -218,14 +222,21 @@ export class CasinoService {
     let debit;
 
     if (game === 'blackjack' || game === 'setteemezzo') {
-      const betCents = Number(body?.betCents);
-      if (!validStake(betCents, def.minBetCents, def.maxBetCents)) throw httpError(400, 'Puntata non valida');
-      debit = betCents;
+      const rawSpots = Array.isArray(body?.spots) ? body.spots : (Array.isArray(body?.bets) ? body.bets : [body?.betCents]);
+      if (!Array.isArray(rawSpots) || rawSpots.length < 1 || rawSpots.length > 3) {
+        throw httpError(400, 'Puoi puntare su 1, 2 o 3 caselle');
+      }
+      const spots = rawSpots.map((v) => Number(v));
+      for (const stake of spots) {
+        if (!validStake(stake, def.minBetCents, def.maxBetCents)) throw httpError(400, 'Puntata non valida');
+      }
+      debit = spots.reduce((s, v) => s + v, 0);
+      if (debit > def.maxTotalCents) throw httpError(400, `Puntata totale massima ${def.maxTotalCents / 100} €`);
       if (debit > player.balanceCents) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
       await this.#debit(sessionId, debit);
       state = game === 'blackjack'
-        ? createBlackjack({ rand32, betCents, firstPlay })
-        : createSetteMezzo({ rand32, betCents, firstPlay });
+        ? createBlackjack({ rand32, betCents: debit, spots, firstPlay })
+        : createSetteMezzo({ rand32, betCents: debit, spots, firstPlay });
     } else if (game === 'baccarat') {
       const bets = this.#cleanBets(body?.bets, def, ['player', 'banker', 'tie']);
       debit = bets.reduce((s, b) => s + b.stakeCents, 0);
