@@ -647,14 +647,14 @@ export class Casino3D {
       }),
       skinShade: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#b98b74'), roughness: 0.6 }),
       shirt: new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color().setStyle('#f4f0e7'), map: shirtTex, roughness: 0.8, sheen: 0.22,
+        color: new THREE.Color().setStyle('#f4f0e7'), map: shirtTex, bumpMap: shirtTex, bumpScale: 0.004, roughness: 0.8, sheen: 0.22,
         sheenColor: new THREE.Color('#ffffff'), sheenRoughness: 0.8, envMapIntensity: 0.22,
       }),
       shirtDouble: new THREE.MeshPhysicalMaterial({
         color: new THREE.Color().setStyle('#f4f0e7'), roughness: 0.8, side: THREE.DoubleSide, envMapIntensity: 0.22,
       }),
       vest: new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color().setStyle('#4e0f1b'), map: vestTex, roughness: 0.78, sheen: 0.32,
+        color: new THREE.Color().setStyle('#4e0f1b'), map: vestTex, bumpMap: vestTex, bumpScale: 0.008, roughness: 0.78, sheen: 0.32,
         sheenColor: new THREE.Color('#9c2a3a'), sheenRoughness: 0.5, envMapIntensity: 0.18,
       }),
       lapel: new THREE.MeshPhysicalMaterial({
@@ -667,8 +667,11 @@ export class Casino3D {
         sheenColor: new THREE.Color('#8c2a3c'), sheenRoughness: 0.35, clearcoat: 0.2, clearcoatRoughness: 0.4, envMapIntensity: 0.5,
       }),
       hair: new THREE.MeshPhysicalMaterial({
-        color: 0xffffff, map: hairTex, roughness: 0.42, sheen: 0.55,
-        sheenColor: new THREE.Color('#9a6c45'), sheenRoughness: 0.38, clearcoat: 0.08, clearcoatRoughness: 0.45, envMapIntensity: 0.28,
+        color: 0xffffff, map: hairTex, roughness: 0.48, sheen: 0.42,
+        sheenColor: new THREE.Color('#8a603e'), sheenRoughness: 0.42, clearcoat: 0.035, clearcoatRoughness: 0.5, envMapIntensity: 0.24,
+      }),
+      hairHi: new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setStyle('#8f6a48'), map: hairTex, roughness: 0.5, envMapIntensity: 0.2,
       }),
       brow: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#2f1f16'), roughness: 0.78 }),
       lash: new THREE.MeshStandardMaterial({ color: new THREE.Color().setStyle('#1e120c'), roughness: 0.7 }),
@@ -754,15 +757,15 @@ export class Casino3D {
 
     // colletto della camicia: fascia e due punte ripiegate
     const collarBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.068, 0.086, 0.062, 28, 1, true),
+      new THREE.CylinderGeometry(0.064, 0.084, 0.044, 28, 1, true),
       M.shirtDouble,
     );
-    collarBand.position.set(0, 1.546, -0.006);
+    collarBand.position.set(0, 1.528, -0.006);
     g.add(collarBand);
     // bordo superiore del colletto, per staccarlo dal collo
-    const collarEdge = new THREE.Mesh(new THREE.TorusGeometry(0.069, 0.0055, 8, 28), M.shirtDouble);
+    const collarEdge = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.0048, 8, 28), M.shirtDouble);
     collarEdge.rotation.x = Math.PI / 2;
-    collarEdge.position.set(0, 1.577, -0.006);
+    collarEdge.position.set(0, 1.551, -0.006);
     g.add(collarEdge);
     const wingShape = new THREE.Shape();
     wingShape.moveTo(0, 0.016);
@@ -805,8 +808,8 @@ export class Casino3D {
     knot.scale.set(0.82, 1.0, 0.7);
     knot.castShadow = true;
     bow.add(knot);
-    bow.position.set(0, 1.472, torsoFrontZ(1.472, 0) + 0.016);
-    bow.scale.setScalar(1.16);
+    bow.position.set(0, 1.478, torsoFrontZ(1.478, 0) + 0.014);
+    bow.scale.setScalar(1.0);
     g.add(bow);
 
     // ── collo e testa scolpita ──
@@ -837,50 +840,51 @@ export class Casino3D {
     const eyes = [];
     for (const sx of [-1, 1]) {
       const eye = new THREE.Group();
-      eye.position.set(sx * 0.062, 0.02, 0.132);
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.027, 32, 24), M.eye);
+      eye.position.set(sx * 0.058, 0.021, 0.143);
+      eye.scale.set(1.04, 0.9, 1);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0225, 32, 24), M.eye);
       eye.add(ball);
-      const lidTop = new THREE.Mesh(new THREE.SphereGeometry(0.0288, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.31), M.skinPlain);
-      lidTop.rotation.x = 0.31;
+      const lidTop = new THREE.Mesh(new THREE.SphereGeometry(0.0244, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.4), M.skinPlain);
+      lidTop.rotation.x = 0.44;
       eye.add(lidTop);
-      const lidBot = new THREE.Mesh(new THREE.SphereGeometry(0.0288, 24, 14, 0, Math.PI * 2, Math.PI * 0.82, Math.PI * 0.18), M.skinPlain);
+      const lidBot = new THREE.Mesh(new THREE.SphereGeometry(0.0244, 24, 14, 0, Math.PI * 2, Math.PI * 0.8, Math.PI * 0.2), M.skinPlain);
       lidBot.rotation.x = 0.22;
       eye.add(lidBot);
       // linea delle ciglia sulla palpebra superiore
       const lashCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.023 * sx, 0.002, 0.018),
-        new THREE.Vector3(-0.011 * sx, 0.011, 0.0225),
-        new THREE.Vector3(0, 0.0145, 0.0248),
-        new THREE.Vector3(0.011 * sx, 0.011, 0.0225),
-        new THREE.Vector3(0.024 * sx, 0.003, 0.0175),
+        new THREE.Vector3(-0.019 * sx, 0.001, 0.0155),
+        new THREE.Vector3(-0.009 * sx, 0.009, 0.019),
+        new THREE.Vector3(0, 0.012, 0.0208),
+        new THREE.Vector3(0.009 * sx, 0.009, 0.019),
+        new THREE.Vector3(0.02 * sx, 0.002, 0.0145),
       ]);
-      eye.add(new THREE.Mesh(taperedTubeGeometry(lashCurve, 0.0022, 0.0028, 16, 5), M.lash));
+      eye.add(new THREE.Mesh(taperedTubeGeometry(lashCurve, 0.0018, 0.0022, 16, 5), M.lash));
       // piega sopra la palpebra
       const crease = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.022 * sx, 0.016, 0.0165),
-        new THREE.Vector3(0, 0.0255, 0.022),
-        new THREE.Vector3(0.023 * sx, 0.016, 0.0165),
+        new THREE.Vector3(-0.018 * sx, 0.0135, 0.0135),
+        new THREE.Vector3(0, 0.021, 0.0185),
+        new THREE.Vector3(0.019 * sx, 0.0135, 0.0135),
       ]);
-      eye.add(new THREE.Mesh(taperedTubeGeometry(crease, 0.0013, 0.0013, 10, 5), M.mouth));
+      eye.add(new THREE.Mesh(taperedTubeGeometry(crease, 0.001, 0.001, 10, 5), M.mouth));
       // angolo interno dell'occhio
-      const tear = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 8, 6), M.tear);
-      tear.position.set(-sx * 0.023, -0.001, 0.017);
+      const tear = new THREE.Mesh(new THREE.SphereGeometry(0.0036, 8, 6), M.tear);
+      tear.position.set(-sx * 0.019, -0.001, 0.0142);
       eye.add(tear);
       head.add(eye);
       eyes.push(eye);
     }
 
-    // sopracciglia: archi assottigliati verso l'esterno
+    // sopracciglia: archi più sottili e naturali, leggermente più bassi
     const brows = [];
     for (const sx of [-1, 1]) {
       const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(sx * 0.024, 0.053, 0.181),
-        new THREE.Vector3(sx * 0.046, 0.0655, 0.168),
-        new THREE.Vector3(sx * 0.070, 0.065, 0.154),
-        new THREE.Vector3(sx * 0.092, 0.0575, 0.137),
-        new THREE.Vector3(sx * 0.105, 0.051, 0.123),
+        new THREE.Vector3(sx * 0.02, 0.045, 0.173),
+        new THREE.Vector3(sx * 0.04, 0.056, 0.166),
+        new THREE.Vector3(sx * 0.062, 0.055, 0.154),
+        new THREE.Vector3(sx * 0.083, 0.048, 0.138),
+        new THREE.Vector3(sx * 0.097, 0.041, 0.123),
       ]);
-      const brow = new THREE.Mesh(taperedTubeGeometry(curve, 0.0074, 0.002, 26, 6), M.brow);
+      const brow = new THREE.Mesh(taperedTubeGeometry(curve, 0.0052, 0.0013, 26, 6), M.brow);
       brow.castShadow = true;
       head.add(brow);
       brows.push(brow);
@@ -889,14 +893,14 @@ export class Casino3D {
     // orecchie con padiglione
     for (const sx of [-1, 1]) {
       const ear = new THREE.Mesh(new THREE.SphereGeometry(0.04, 20, 16), M.skinPlain);
-      ear.scale.set(0.3, 0.82, 0.58);
-      ear.position.set(sx * 0.143, 0.008, -0.006);
+      ear.scale.set(0.28, 0.8, 0.56);
+      ear.position.set(sx * 0.141, 0.006, 0.0);
       ear.rotation.z = sx * -0.08;
       ear.castShadow = true;
       head.add(ear);
-      const concha = new THREE.Mesh(new THREE.SphereGeometry(0.022, 14, 10), M.skinShade);
-      concha.scale.set(0.3, 0.85, 0.5);
-      concha.position.set(sx * 0.153, 0.012, 0.004);
+      const concha = new THREE.Mesh(new THREE.SphereGeometry(0.021, 14, 10), M.skinShade);
+      concha.scale.set(0.28, 0.82, 0.48);
+      concha.position.set(sx * 0.151, 0.01, 0.009);
       head.add(concha);
     }
 
@@ -907,12 +911,22 @@ export class Casino3D {
     head.add(hair);
     // ciuffo laterale scolpito, per un taglio più naturale
     const sweep = new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), M.hair);
-    sweep.scale.set(1.15, 0.42, 0.72);
-    sweep.position.set(-0.062, 0.142, 0.1);
-    sweep.rotation.z = 0.24;
-    sweep.rotation.x = -0.32;
+    sweep.scale.set(1.02, 0.3, 0.56);
+    sweep.position.set(-0.052, 0.152, 0.078);
+    sweep.rotation.z = 0.22;
+    sweep.rotation.x = -0.22;
     sweep.castShadow = true;
     head.add(sweep);
+    // sottili ciocche chiare per texture
+    for (let s = 0; s < 5; s++) {
+      const sx = -1 + s * 0.5;
+      const c = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.1, 0.185, 0.03),
+        new THREE.Vector3(-0.04 + sx * 0.04, 0.215, 0.085 + sx * 0.015),
+        new THREE.Vector3(0.07 + sx * 0.05, 0.188, 0.115 + sx * 0.012),
+      ]);
+      head.add(new THREE.Mesh(taperedTubeGeometry(c, 0.0022, 0.0007, 14, 4), M.hairHi));
+    }
     const bun = new THREE.Mesh(new THREE.SphereGeometry(0.05, 24, 16), M.hair);
     bun.scale.set(0.95, 0.82, 0.72);
     bun.position.set(0, 0.06, -0.186);
@@ -927,13 +941,13 @@ export class Casino3D {
     // ── braccia: spalla, gomito, polsino, gemello e mano con dita ──
     const makeArm = (side) => {
       const shoulder = new THREE.Group();
-      shoulder.position.set(side * 0.266, 1.355, -0.01);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.084, 22, 16), M.shirt);
+      shoulder.position.set(side * 0.256, 1.355, -0.006);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.074, 22, 16), M.shirt);
       cap.castShadow = true;
       shoulder.add(cap);
 
-      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.071, 0.2, 8, 16), M.shirt);
-      upper.position.y = -0.145;
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.21, 8, 16), M.shirt);
+      upper.position.y = -0.148;
       upper.castShadow = true;
       shoulder.add(upper);
 
@@ -941,50 +955,78 @@ export class Casino3D {
       elbow.position.y = -0.295;
       shoulder.add(elbow);
 
-      elbow.add(new THREE.Mesh(new THREE.SphereGeometry(0.069, 18, 14), M.shirt));
-      const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.185, 8, 16), M.shirt);
+      const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 18, 14), M.shirt);
+      elbowCap.castShadow = true;
+      elbow.add(elbowCap);
+      const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.19, 8, 16), M.shirt);
       fore.position.y = -0.125;
       fore.castShadow = true;
       elbow.add(fore);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.06, 0.055, 20), M.shirt);
-      cuff.position.y = -0.245;
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.052, 0.05, 20), M.shirt);
+      cuff.position.y = -0.242;
+      cuff.castShadow = true;
       elbow.add(cuff);
-      const cufflink = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), M.gold);
-      cufflink.position.set(side * 0.058, -0.245, 0.004);
+      const cufflink = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), M.gold);
+      cufflink.position.set(side * 0.049, -0.242, 0.004);
       elbow.add(cufflink);
 
       const hand = new THREE.Group();
-      hand.position.y = -0.3;
-      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.048, 18, 14), M.skinPlain);
-      palm.scale.set(0.95, 1.15, 0.5);
-      palm.position.y = -0.028;
+      hand.position.y = -0.295;
+      // polso e palmo più anatomici
+      const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.034, 16, 12), M.skinPlain);
+      wrist.scale.set(0.95, 0.78, 0.82);
+      wrist.castShadow = true;
+      hand.add(wrist);
+      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.039, 0.044, 6, 14), M.skinPlain);
+      palm.scale.set(1.12, 1.0, 0.56);
+      palm.position.y = -0.032;
       palm.castShadow = true;
       hand.add(palm);
-      const flen = [0.05, 0.058, 0.054, 0.043];
-      const fx = [-0.03, -0.01, 0.01, 0.029];
-      for (let f = 0; f < 4; f++) {
-        const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, flen[f], 5, 10), M.skinPlain);
-        finger.position.set(fx[f], -0.078 - flen[f] * 0.45, 0.004);
-        finger.rotation.x = 0.24 + f * 0.04;
-        finger.castShadow = true;
-        hand.add(finger);
+      // dorso della mano con nocche morbide
+      for (let k = 0; k < 4; k++) {
+        const kn = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 10, 8), M.skinPlain);
+        kn.position.set([-0.03, -0.01, 0.011, 0.03][k], -0.066, 0.012);
+        hand.add(kn);
       }
-      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0145, 0.036, 5, 10), M.skinPlain);
-      thumb.position.set(-side * 0.05, -0.028, 0.02);
-      thumb.rotation.set(0.15, 0, -side * 0.95);
+      // dita in due falangi, leggermente arcuate verso il tavolo
+      const flen = [0.05, 0.06, 0.056, 0.044];
+      const fx = [-0.03, -0.01, 0.011, 0.03];
+      for (let f = 0; f < 4; f++) {
+        const root = new THREE.Group();
+        root.position.set(fx[f], -0.072, 0.004);
+        root.rotation.x = -0.08 - f * 0.015;
+        root.rotation.z = side * (f - 1.5) * 0.025;
+        const prox = new THREE.Mesh(new THREE.CapsuleGeometry(0.0112, flen[f] * 0.42, 5, 10), M.skinPlain);
+        prox.position.y = -flen[f] * 0.27;
+        prox.castShadow = true;
+        root.add(prox);
+        const tip = new THREE.Group();
+        tip.position.y = -flen[f] * 0.52;
+        tip.rotation.x = -0.34;
+        const dist = new THREE.Mesh(new THREE.CapsuleGeometry(0.0098, flen[f] * 0.34, 5, 10), M.skinPlain);
+        dist.position.y = -flen[f] * 0.2;
+        dist.castShadow = true;
+        tip.add(dist);
+        root.add(tip);
+        hand.add(root);
+      }
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.036, 5, 10), M.skinPlain);
+      thumb.position.set(-side * 0.047, -0.024, 0.016);
+      thumb.rotation.set(-0.2, 0, -side * 0.85);
+      thumb.castShadow = true;
       hand.add(thumb);
       elbow.add(hand);
       return { shoulder, elbow, hand };
     };
     const armL = makeArm(-1);
     const armR = makeArm(1);
-    // braccia rilassate, mani appoggiate sul bordo del tavolo
-    armL.shoulder.rotation.set(-0.28, 0, -0.14);
-    armL.elbow.rotation.x = -0.62;
-    armL.hand.rotation.set(-0.55, 0, 0.12);
-    armR.shoulder.rotation.set(-0.28, 0, 0.14);
-    armR.elbow.rotation.x = -0.62;
-    armR.hand.rotation.set(-0.55, 0, -0.12);
+    // postura naturale: avambracci appoggiati sul tavolo e mani distese sul panno
+    armL.shoulder.rotation.set(-0.13, 0, 0.03);
+    armL.elbow.rotation.x = -1.34;
+    armL.hand.rotation.set(-0.08, 0, 0.06);
+    armR.shoulder.rotation.set(-0.13, 0, -0.03);
+    armR.elbow.rotation.x = -1.34;
+    armR.hand.rotation.set(-0.08, 0, -0.06);
     g.add(armL.shoulder, armR.shoulder);
 
     // il croupier sta dietro il tavolo, in piedi, più vicino e in evidenza
@@ -1553,13 +1595,14 @@ export class Casino3D {
       d.group.rotation.x = pulse * 0.07;
 
       // braccia: la destra pesca verso lo shoe, la sinistra accompagna
-      d.armR.shoulder.rotation.x = -0.28 - pulse * 0.95 + Math.sin(t * 1.22 + 0.5) * 0.012;
-      d.armR.shoulder.rotation.z = 0.14 - pulse * 0.3;
-      d.armR.elbow.rotation.x = -0.62 + pulse * 0.4;
-      d.armR.hand.rotation.x = -0.38 + pulse * 0.45;
-      d.armL.shoulder.rotation.x = -0.28 - pulse * 0.16 + Math.sin(t * 1.22 + 0.2) * 0.01;
-      d.armL.elbow.rotation.x = -0.62 + pulse * 0.12;
-      d.armL.hand.rotation.x = -0.38 + pulse * 0.12;
+      d.armR.shoulder.rotation.x = -0.13 - pulse * 0.3 + Math.sin(t * 1.22 + 0.5) * 0.008;
+      d.armR.shoulder.rotation.z = -0.03 + pulse * 0.5;
+      d.armR.elbow.rotation.x = -1.34 + pulse * 0.5;
+      d.armR.hand.rotation.x = -0.08 - pulse * 0.16;
+      d.armL.shoulder.rotation.x = -0.13 - pulse * 0.08 + Math.sin(t * 1.22 + 0.2) * 0.007;
+      d.armL.shoulder.rotation.z = 0.03 - pulse * 0.04;
+      d.armL.elbow.rotation.x = -1.34 + pulse * 0.08;
+      d.armL.hand.rotation.x = -0.08 + pulse * 0.04;
 
       // testa: segue il gioco (la scarpa a destra, poi il tavolo al centro)
       d.look += ((pulse > 0.05 ? 1 : 0) - d.look) * Math.min(1, dt * 5);
@@ -1716,11 +1759,11 @@ function sculptHeadGeometry() {
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const v = new THREE.Vector3();
-  const base = new THREE.Color().setStyle('#e2b299');
+  const base = new THREE.Color().setStyle('#dba98f');
   const cTmp = new THREE.Color();
   const cCheek = new THREE.Color().setStyle('#dc8b76');
-  const cLip = new THREE.Color().setStyle('#ad5157');
-  const cLipLight = new THREE.Color().setStyle('#c57472');
+  const cLip = new THREE.Color().setStyle('#a3585a');
+  const cLipLight = new THREE.Color().setStyle('#ba7270');
   const cNose = new THREE.Color().setStyle('#e8a690');
   const cNostril = new THREE.Color().setStyle('#7d4a3b');
   const cUnderEye = new THREE.Color().setStyle('#c79a86');
@@ -1737,52 +1780,52 @@ function sculptHeadGeometry() {
 
     // fronte e tempie
     const forehead = 0.022 * gauss(ny - 0.5, 0.22) * gauss(nx, 0.42) * front;
-    const temple = -0.022 * gauss(ax - 0.68, 0.12) * gauss(ny - 0.28, 0.16);
+    const temple = -0.024 * gauss(ax - 0.68, 0.12) * gauss(ny - 0.28, 0.16);
     // arcata sopraccigliare, orbite e palpebra
-    const brow = 0.05 * gauss(ny - 0.255, 0.052) * front * (1 - 0.4 * gauss(ax - 0.52, 0.2));
-    const socket = -0.09 * gauss(ax - 0.36, 0.105) * gauss(ny - 0.105, 0.078) * front;
-    const lid = 0.024 * gauss(ax - 0.36, 0.1) * gauss(ny - 0.185, 0.04) * front;
+    const brow = 0.042 * gauss(ny - 0.255, 0.05) * front * (1 - 0.4 * gauss(ax - 0.52, 0.2));
+    const socket = -0.052 * gauss(ax - 0.36, 0.105) * gauss(ny - 0.105, 0.075) * front;
+    const lid = 0.02 * gauss(ax - 0.36, 0.1) * gauss(ny - 0.185, 0.038) * front;
     // naso: ponte, punta, narici
-    const bridge = 0.05 * gauss(nx, 0.058) * gauss(ny + 0.02, 0.17) * front;
-    const tip = 0.088 * gauss(nx, 0.06) * gauss(ny + 0.15, 0.065) * front;
-    const alae = 0.046 * gauss(ax - 0.062, 0.03) * gauss(ny + 0.168, 0.035) * front;
-    const nostril = -0.03 * gauss(ax - 0.042, 0.02) * gauss(ny + 0.208, 0.02) * front;
+    const bridge = 0.062 * gauss(nx, 0.052) * gauss(ny + 0.02, 0.17) * front;
+    const tip = 0.098 * gauss(nx, 0.055) * gauss(ny + 0.15, 0.06) * front;
+    const alae = 0.05 * gauss(ax - 0.06, 0.028) * gauss(ny + 0.168, 0.032) * front;
+    const nostril = -0.028 * gauss(ax - 0.041, 0.018) * gauss(ny + 0.208, 0.018) * front;
     // guance e zigomi
-    const cheekbone = 0.02 * gauss(ax - 0.5, 0.115) * gauss(ny + 0.02, 0.09) * softFront;
-    const cheeks = 0.02 * gauss(ax - 0.36, 0.13) * gauss(ny + 0.24, 0.12) * front;
-    const fold = -0.016 * gauss(ax - 0.215, 0.032) * gauss(ny + 0.29, 0.09) * front;
+    const cheekbone = 0.014 * gauss(ax - 0.5, 0.115) * gauss(ny + 0.02, 0.09) * softFront;
+    const cheeks = 0.014 * gauss(ax - 0.36, 0.13) * gauss(ny + 0.24, 0.12) * front;
+    const fold = -0.013 * gauss(ax - 0.215, 0.03) * gauss(ny + 0.29, 0.09) * front;
     // philtrum, labbra (angoli lievemente sollevati), mento
-    const my = ny + 0.435 - 0.03 * sstep(0.055, 0.17, ax);
-    const philtrum = -0.014 * gauss(nx, 0.026) * gauss(my + 0.125, 0.045) * front;
-    const upLip = 0.048 * gauss(nx, 0.145) * gauss(my + 0.05, 0.033) * front
-      - 0.012 * gauss(nx, 0.03) * gauss(my + 0.067, 0.018) * front;
-    const mouthCut = -0.05 * gauss(nx, 0.15) * gauss(my, 0.02) * front;
-    const lowLip = 0.058 * gauss(nx, 0.135) * gauss(my - 0.055, 0.036) * front;
-    const chin = 0.07 * gauss(nx, 0.15) * gauss(ny + 0.62, 0.105) * front;
-    const jaw = 0.03 * gauss(ax - 0.5, 0.1) * gauss(ny + 0.46, 0.1) * softFront;
+    const my = ny + 0.435 + 0.022 * sstep(0.055, 0.17, ax);
+    const philtrum = -0.013 * gauss(nx, 0.026) * gauss(my + 0.125, 0.045) * front;
+    const upLip = 0.03 * gauss(nx, 0.135) * gauss(my + 0.05, 0.03) * front
+      - 0.01 * gauss(nx, 0.03) * gauss(my + 0.067, 0.016) * front;
+    const mouthCut = -0.04 * gauss(nx, 0.14) * gauss(my, 0.018) * front;
+    const lowLip = 0.04 * gauss(nx, 0.125) * gauss(my - 0.055, 0.033) * front;
+    const chin = 0.052 * gauss(nx, 0.13) * gauss(ny + 0.62, 0.1) * front;
+    const jaw = 0.02 * gauss(ax - 0.46, 0.09) * gauss(ny + 0.46, 0.1) * softFront;
 
     const r = 1 + forehead + temple + brow + socket + lid + bridge + tip + alae + nostril
       + cheekbone + cheeks + fold + philtrum + upLip + mouthCut + lowLip + chin + jaw;
     // viso più stretto in basso (mascella affusolata)
-    const sx = 1 - (ny < 0 ? 0.24 * Math.pow(-ny, 1.65) : 0);
-    const sz = 1 - 0.045 * Math.max(0, ny);
-    pos.setXYZ(i, nx * r * 0.148 * sx, ny * r * 0.196, nz * r * sz * 0.178);
+    const sx = 1 - (ny < 0 ? 0.3 * Math.pow(-ny, 1.6) : 0);
+    const sz = 1 - 0.04 * Math.max(0, ny);
+    pos.setXYZ(i, nx * r * 0.137 * sx, ny * r * 0.204, nz * r * sz * 0.176);
 
     // colori
     cTmp.copy(base);
-    cTmp.lerp(cLidShade, 0.25 * gauss(ax - 0.36, 0.1) * gauss(ny - 0.2, 0.035) * front);
-    cTmp.lerp(cUnderEye, 0.3 * gauss(ax - 0.35, 0.09) * gauss(ny + 0.03, 0.04) * front);
-    cTmp.lerp(cCheek, 0.24 * gauss(ax - 0.42, 0.14) * gauss(ny + 0.16, 0.12) * front);
+    cTmp.lerp(cLidShade, 0.12 * gauss(ax - 0.36, 0.1) * gauss(ny - 0.2, 0.035) * front);
+    cTmp.lerp(cUnderEye, 0.1 * gauss(ax - 0.35, 0.09) * gauss(ny + 0.03, 0.04) * front);
+    cTmp.lerp(cCheek, 0.16 * gauss(ax - 0.42, 0.14) * gauss(ny + 0.16, 0.12) * front);
     const lipMask = Math.min(1,
-      0.95 * gauss(nx, 0.135) * gauss(my + 0.05, 0.036) * front
-      + 0.95 * gauss(nx, 0.13) * gauss(my - 0.055, 0.04) * front);
+      0.72 * gauss(nx, 0.13) * gauss(my + 0.05, 0.033) * front
+      + 0.72 * gauss(nx, 0.125) * gauss(my - 0.055, 0.036) * front);
     cTmp.lerp(cLip, lipMask);
-    cTmp.lerp(cLipLight, 0.35 * lipMask * gauss(my - 0.06, 0.02) * front);
-    cTmp.lerp(cMouthLine, Math.min(1, 1.0 * gauss(nx, 0.15) * gauss(my, 0.022) * front));
-    cTmp.lerp(cNose, 0.2 * gauss(nx, 0.06) * gauss(ny + 0.15, 0.06) * front);
-    cTmp.lerp(cNostril, 0.75 * gauss(ax - 0.042, 0.018) * gauss(ny + 0.206, 0.016) * front);
-    cTmp.multiplyScalar(1 - 0.14 * gauss(ax - 0.36, 0.11) * gauss(ny - 0.105, 0.08) * front);
-    cTmp.lerp(cStubble, 0.06 * sstep(-0.48, -0.86, ny) * sstep(-0.12, 0.5, nz));
+    cTmp.lerp(cLipLight, 0.3 * lipMask * gauss(my - 0.06, 0.02) * front);
+    cTmp.lerp(cMouthLine, Math.min(1, 0.8 * gauss(nx, 0.14) * gauss(my, 0.02) * front));
+    cTmp.lerp(cNose, 0.16 * gauss(nx, 0.055) * gauss(ny + 0.15, 0.06) * front);
+    cTmp.lerp(cNostril, 0.65 * gauss(ax - 0.041, 0.016) * gauss(ny + 0.206, 0.014) * front);
+    cTmp.multiplyScalar(1 - 0.06 * gauss(ax - 0.36, 0.11) * gauss(ny - 0.105, 0.08) * front);
+    cTmp.lerp(cStubble, 0.075 * sstep(-0.48, -0.86, ny) * sstep(-0.12, 0.5, nz));
     colors[i * 3] = cTmp.r;
     colors[i * 3 + 1] = cTmp.g;
     colors[i * 3 + 2] = cTmp.b;
@@ -1795,7 +1838,7 @@ function sculptHeadGeometry() {
 // capelli: calotta aderente su tutta la testa con attaccatura naturale
 // (fronte, tempie, sopra le orecchie, nuca), basette, riga laterale e ciuffo
 function hairGeometry() {
-  const geo = new THREE.SphereGeometry(1, 128, 84);
+      const geo = new THREE.SphereGeometry(1, 144, 96);
   const pos = geo.attributes.position;
   const v = new THREE.Vector3();
   const partAz = 0.56; // riga laterale più marcata
@@ -1842,7 +1885,7 @@ function hairGeometry() {
       r += 0.004 * Math.sin(az * 15 - el * 9) * edge;
     }
     const forward = 0.014 * sstep(0.45, 1.15, el) * Math.max(0, Math.cos(az));
-    pos.setXYZ(i, nx * r * 0.149, ny * r * 0.197, nz * r * 0.179 + forward);
+    pos.setXYZ(i, nx * r * 0.138, ny * r * 0.206, nz * r * 0.178 + forward);
   }
   geo.computeVertexNormals();
   return geo;
