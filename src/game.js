@@ -90,6 +90,7 @@ export class SlotGame {
       this.#updateTease(dt);
       this.#tickHud(dt);
       this.#tickLamps();
+      this.#tickLights(dt);
       this.updateBgCoins(dt);
     };
     this.app.ticker.add(this._tick);
@@ -219,7 +220,7 @@ export class SlotGame {
     bg.width = tw * s;
     bg.height = th * s;
     bg.position.set((STAGE.w - bg.width) / 2, (STAGE.h - bg.height) / 2);
-    bg.alpha = 0.95;
+    bg.alpha = 1;
     this.app.stage.addChild(bg);
 
     // Vignettatura per far staccare il cabinet
@@ -229,12 +230,12 @@ export class SlotGame {
     const o = ov.getContext('2d');
     const vg = o.createRadialGradient(STAGE.w / 2, 520, 220, STAGE.w / 2, 640, 900);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(0.62, 'rgba(3,2,8,0.35)');
-    vg.addColorStop(1, 'rgba(2,1,6,0.86)');
+    vg.addColorStop(0.62, 'rgba(3,2,8,0.2)');
+    vg.addColorStop(1, 'rgba(2,1,6,0.62)');
     o.fillStyle = vg;
     o.fillRect(0, 0, STAGE.w, STAGE.h);
     const topGlow = o.createLinearGradient(0, 0, 0, 180);
-    topGlow.addColorStop(0, 'rgba(0,0,0,0.55)');
+    topGlow.addColorStop(0, 'rgba(0,0,0,0.42)');
     topGlow.addColorStop(1, 'rgba(0,0,0,0)');
     o.fillStyle = topGlow;
     o.fillRect(0, 0, STAGE.w, 180);
@@ -285,22 +286,68 @@ export class SlotGame {
 
   #buildMachine() {
     const { x: fx, y: fy, w: fw, h: fh } = BOX.frame;
+    const th = this.theme;
+    const cx = fw / 2;
     const frame = new Graphics();
-    frame.roundRect(-6, -2, fw + 12, fh + 16, 30).fill({ color: 0x000000, alpha: 0.5 });
-    frame.roundRect(0, 0, fw, fh, 24).fill({ color: 0x0b0712, alpha: 0.62 });
-    frame.roundRect(3, 3, fw - 6, fh * 0.45, 21).fill({ color: 0xffffff, alpha: 0.045 });
-    frame.roundRect(0, 0, fw, fh, 24).stroke({ width: 4, color: this.theme.gold, alpha: 0.95 });
-    frame.roundRect(5, 5, fw - 10, fh - 10, 20).stroke({ width: 1.5, color: this.theme.goldLight, alpha: 0.55 });
-    frame.roundRect(14, 14, fw - 28, fh - 28, 14).stroke({ width: 2, color: 0x000000, alpha: 0.55 });
-    // Borchie angolari
-    for (const [cx, cy] of [[0, 0], [fw, 0], [0, fh], [fw, fh]]) {
-      frame.circle(cx, cy, 9).fill({ color: 0x0b0712, alpha: 1 });
-      frame.circle(cx, cy, 7).fill({ color: this.theme.gold, alpha: 1 });
-      frame.circle(cx - 1.5, cy - 1.5, 2.6).fill({ color: this.theme.goldLight, alpha: 0.85 });
+    // Ombra e corpo in lacca del cabinet
+    frame.roundRect(-14, -6, fw + 28, fh + 30, 30).fill({ color: 0x000000, alpha: 0.55 });
+    frame.roundRect(0, 0, fw, fh, 24).fill({ color: th.panel, alpha: 0.97 });
+    frame.roundRect(3, 4, fw - 6, fh * 0.42, 21).fill({ color: 0xffffff, alpha: 0.075 });
+    frame.roundRect(0, 0, fw, fh, 24).stroke({ width: 5, color: th.gold, alpha: 1 });
+    frame.roundRect(7, 7, fw - 14, fh - 14, 18).stroke({ width: 1.6, color: th.goldLight, alpha: 0.55 });
+    frame.roundRect(15, 15, fw - 30, fh - 30, 13).stroke({ width: 2, color: 0x000000, alpha: 0.5 });
+
+    // Tetto del tempietto con tegole e medaglione centrale
+    frame.moveTo(-9, 33).lineTo(7, 0).lineTo(fw - 7, 0).lineTo(fw + 9, 33).closePath()
+      .fill({ color: th.panelEdge, alpha: 1 });
+    frame.moveTo(7, 0).lineTo(fw - 7, 0).lineTo(fw + 9, 33).lineTo(-9, 33).closePath()
+      .stroke({ width: 4, color: th.gold, alpha: 1 });
+    frame.roundRect(4, -3, fw - 8, 10, 5).fill({ color: th.gold, alpha: 1 });
+    frame.roundRect(10, -1, fw - 20, 3, 2).fill({ color: th.goldLight, alpha: 0.9 });
+    for (let x = 26; x < fw - 20; x += 38) {
+      frame.moveTo(x, 8).lineTo(x + 8, 27).stroke({ width: 1.6, color: th.gold, alpha: 0.4 });
     }
+    frame.moveTo(8, 31).lineTo(fw - 8, 31).stroke({ width: 2, color: th.goldLight, alpha: 0.5 });
+    for (const x of [4, fw - 4]) {
+      frame.circle(x, 29, 7).fill({ color: th.gold, alpha: 1 });
+      frame.circle(x - 1.5, 27.5, 2.2).fill({ color: th.goldLight, alpha: 0.9 });
+    }
+    frame.circle(cx, 9, 21).fill({ color: th.gold, alpha: 1 });
+    frame.circle(cx, 9, 15).fill({ color: th.panel, alpha: 1 });
+    frame.moveTo(cx, 0).lineTo(cx + 8, 9).lineTo(cx, 18).lineTo(cx - 8, 9).closePath()
+      .fill({ color: th.start, alpha: 1 });
+    frame.moveTo(cx, 3).lineTo(cx + 4, 9).lineTo(cx, 12).lineTo(cx - 4, 9).closePath()
+      .fill({ color: 0xffffff, alpha: 0.32 });
+
+    // Basamento con targhetta dorata
+    frame.roundRect(0, fh - 24, fw, 24, 12).fill({ color: th.panel, alpha: 0.98 });
+    frame.roundRect(0, fh - 24, fw, 24, 12).stroke({ width: 3.5, color: th.gold, alpha: 1 });
+    frame.roundRect(cx - 48, fh - 19, 96, 13, 6).fill({ color: th.gold, alpha: 1 });
+    frame.roundRect(cx - 38, fh - 15.5, 76, 6, 3).fill({ color: th.start, alpha: 0.9 });
+    frame.circle(cx - 38, fh - 12.5, 3.4).fill({ color: 0xffffff, alpha: 0.75 });
+    frame.circle(cx + 38, fh - 12.5, 3.4).fill({ color: 0xffffff, alpha: 0.75 });
+
     frame.position.set(fx, fy);
     if (layout.wide) frame.scale.set(layout.frameScale);
     this.app.stage.addChild(frame);
+
+    // Lampadine a inseguimento lungo il bordo
+    this.chaseLights = [];
+    const addLight = (x, y) => {
+      if (x > cx - 34 && x < cx + 34 && y < 36) return;
+      this.chaseLights.push([x, y]);
+    };
+    for (let x = 26; x <= fw - 26; x += 28) addLight(x, 12);
+    for (let x = 26; x <= fw - 26; x += 28) addLight(x, fh - 9);
+    for (let y = 48; y <= fh - 40; y += 28) {
+      addLight(11, y);
+      addLight(fw - 11, y);
+    }
+    this.lightsLayer = new Graphics();
+    this.lightsLayer.position.set(fx, fy);
+    if (layout.wide) this.lightsLayer.scale.set(layout.frameScale);
+    this.app.stage.addChild(this.lightsLayer);
+    this.lightPhase = 0;
 
     this.reels = new Reels({
       textures: this.textures,
@@ -468,6 +515,22 @@ export class SlotGame {
       g.circle(0, 0, 9).stroke({ width: 2, color: lit ? 0xfff6c8 : this.theme.panelEdge, alpha: lit ? 1 : 0.7 });
       lamp.c.scale.set(lit ? 1.12 : 1);
     });
+  }
+
+  #tickLights(dt) {
+    if (!this.lightsLayer || !this.chaseLights?.length) return;
+    this.lightPhase += dt;
+    const g = this.lightsLayer;
+    g.clear();
+    const th = this.theme;
+    for (let i = 0; i < this.chaseLights.length; i++) {
+      const [x, y] = this.chaseLights[i];
+      const wave = 0.5 + 0.5 * Math.sin(this.lightPhase * 0.006 + i * 0.85);
+      const on = 0.2 + 0.8 * wave * wave;
+      g.circle(x, y, 7).fill({ color: th.gold, alpha: 0.14 + on * 0.24 });
+      g.circle(x, y, 3.4).fill({ color: th.goldLight, alpha: 0.3 + on * 0.7 });
+      if (on > 0.7) g.circle(x, y, 1.5).fill({ color: 0xffffff, alpha: (on - 0.7) * 2.6 });
+    }
   }
 
   #tickLamps() {

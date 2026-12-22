@@ -62,7 +62,8 @@ export class Reels extends Container {
   #build() {
     // Fondo scuro dei rulli con gradiente e celle integrali
     const bg = new Graphics();
-    bg.rect(0, 0, this.width3, this.height3).fill({ color: this.theme.chipBar, alpha: 0.8 });
+    bg.rect(0, 0, this.width3, this.height3).fill({ color: this.theme.panel ?? this.theme.chipBar, alpha: 1 });
+    bg.rect(0, 0, this.width3, this.height3).fill({ color: this.theme.start, alpha: 0.16 });
     const bands = 18;
     for (let i = 0; i < bands; i++) {
       const t = i / (bands - 1);

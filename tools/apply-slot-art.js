@@ -57,10 +57,9 @@ for (const [id, rel] of Object.entries(ART)) {
   if (!fs.existsSync(src) || !fs.existsSync(dir)) continue;
   fs.copyFileSync(src, path.join(dir, 'art.jpg'));
   await sharp(src)
-    .resize(720, 1400, { fit: 'cover', position: 'centre' })
-    .blur(9)
-    .modulate({ brightness: 0.62, saturation: 1.08 })
-    .jpeg({ quality: 86 })
+    .resize(720, 1400, { fit: 'cover', position: 'attention' })
+    .modulate({ brightness: 0.8, saturation: 1.06 })
+    .jpeg({ quality: 88 })
     .toFile(path.join(dir, 'art-bg.jpg'));
   count++;
 }
