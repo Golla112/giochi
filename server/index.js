@@ -24,7 +24,8 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 
-const IS_PROD = process.env.NODE_ENV === 'production';
+// In produzione (ALLOW_DEMO=false, come su Render) niente eccezioni localhost.
+const IS_PROD = process.env.NODE_ENV === 'production' || !config.allowDemo;
 
 // Origini autorizzate a mostrare i giochi in iframe (il sito dello sportsbook).
 // Oltre alle origini di default si possono aggiungere altre con EMBED_ORIGINS
