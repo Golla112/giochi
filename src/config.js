@@ -424,12 +424,14 @@ function shiftColor(num, hueDeg, satMul, lightAdd) {
  *  per-slot, cosi' ogni slot ha una macchina visivamente distinta. */
 export const themeOf = (id, seed) => {
   const base = THEMES[id] ?? THEMES.nilo;
-  if (!seed || seed === id) return base;
+  // Ogni mondo ha la sua palette: niente rotazione di tonalita' casuale,
+  // altrimenti slot diverse finiscono con gli stessi colori sbagliati.
+  if (!seed) return base;
   const h = hashStr(seed);
-  const hueDeg = h % 360;
-  const satMul = 0.9 + ((h >>> 8) % 4) * 0.08;
-  const lightAdd = (((h >>> 16) % 5) - 2) * 0.04;
-  const out = {};
-  for (const k of THEME_KEYS) out[k] = shiftColor(base[k], hueDeg, satMul, lightAdd);
+  const out = { ...base };
+  // Variazione minima solo sull'accento, per distinguere giochi dello stesso mondo.
+  const hue = (h % 31) - 15;
+  out.gold = shiftColor(base.gold, hue, 1.0, ((h >>> 8) % 3 - 1) * 0.03);
+  out.goldLight = shiftColor(base.goldLight, hue, 1.0, 0);
   return out;
 };

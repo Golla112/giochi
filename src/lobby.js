@@ -17,6 +17,7 @@ const card = (g) => {
       <span class="casino-cover-mark" aria-hidden="true">${g.theme === 'setteemezzo' ? '♦ ♥ ♠ ♣' : '♠ ♥ ♦ ♣'}</span>
       <span class="casino-cover-title">${g.name}</span>
       <span class="casino-cover-sub">${g.theme === 'setteemezzo' ? 'CARTE SICILIANE · 3D' : 'TAVOLO · DEALER · 3D'}</span>
+      <span class="slot-provider">BIGBET365 LIVE</span>
       <span class="slot-badge slot-badge--${b.toLowerCase().replace(/\s+/g, '-')}" data-badge="${b}">${b}</span>
     </span>
     <span class="slot-body">
@@ -31,12 +32,13 @@ const card = (g) => {
     <span class="slot-cover">
       <img class="slot-cover-img" src="${asset(`assets/games/${g.id}/bg.jpg`)}?v=3" alt="" loading="lazy" decoding="async">
       <img class="slot-art" src="${asset(`assets/games/${g.id}/title.png`)}?v=3" alt="${g.name}" loading="lazy" decoding="async">
+      <span class="slot-provider">BIGBET365 · SLOT</span>
       <span class="slot-badge slot-badge--${badge(g).toLowerCase().replace(/\s+/g, '-')}" data-badge="${badge(g)}">${badge(g)}</span>
     </span>
     <span class="slot-body">
       <span class="slot-name">${g.name}</span>
       <span class="slot-tag">${g.tagline}</span>
-      <span class="slot-play">GIOCA</span>
+      <span class="slot-play">GIOCA ORA <b>›</b></span>
     </span>
   </button>`;
 };

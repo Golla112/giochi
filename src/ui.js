@@ -118,21 +118,25 @@ export class Button extends Container {
       g.circle(w / 2, h / 2 - 4, Math.min(w, h) / 2 - 10)
         .fill({ color: COLORS.goldLight, alpha: this.enabled ? 0.08 : 0.02 });
     } else {
+      // ombra esterna
+      g.roundRect(0, 4, w, h, radius).fill({ color: 0x000000, alpha: this.enabled ? 0.38 : 0.16 });
       g.roundRect(0, 0, w, h, radius).fill({ color: base, alpha: 1 });
-      // smusso: luce in alto, ombra in basso, come i tasti di un cabinet
+      // gradiente verticale: luce in alto, profondita' in basso
+      g.roundRect(2, 2, w - 4, h * 0.52, Math.max(2, radius - 2))
+        .fill({ color: 0xffffff, alpha: this.enabled ? 0.2 : 0.04 });
+      g.roundRect(2, h * 0.48, w - 4, h * 0.5, Math.max(2, radius - 2))
+        .fill({ color: 0x000000, alpha: this.enabled ? 0.24 : 0.06 });
       if (this._opts.bevel) {
-        g.roundRect(3, 3, w - 6, h / 2 - 3, Math.max(2, radius - 2))
-          .fill({ color: 0xffffff, alpha: this.enabled ? 0.16 : 0.03 });
-        g.roundRect(3, h / 2, w - 6, h / 2 - 4, Math.max(2, radius - 2))
-          .fill({ color: 0x000000, alpha: this.enabled ? 0.2 : 0.05 });
+        g.roundRect(4, 4, w - 8, Math.max(4, h * 0.24), Math.max(3, radius - 4))
+          .fill({ color: 0xffffff, alpha: this.enabled ? 0.16 : 0.02 });
       }
-      g.roundRect(0, 0, w, h, radius).stroke({ width: 2, color: edge, alpha: this.enabled ? 0.9 : 0.45 });
-      g.roundRect(3, 3, w - 6, h - 6, Math.max(2, radius - 3))
-        .stroke({ width: 1, color: 0xffffff, alpha: this.enabled ? 0.12 : 0.02 });
+      g.roundRect(0, 0, w, h, radius).stroke({ width: 2.5, color: edge, alpha: this.enabled ? 0.95 : 0.4 });
+      g.roundRect(3.5, 3.5, w - 7, h - 7, Math.max(2, radius - 4))
+        .stroke({ width: 1, color: 0xffffff, alpha: this.enabled ? 0.16 : 0.02 });
       // riflesso lucido in alto, come un gettone da casinò
       if (this.enabled) {
-        g.roundRect(radius, 5, w - radius * 2, Math.max(6, h * 0.3), Math.max(4, radius - 6))
-          .fill({ color: 0xffffff, alpha: this._hover ? 0.16 : 0.1 });
+        g.roundRect(radius, 5, w - radius * 2, Math.max(6, h * 0.26), Math.max(4, radius - 6))
+          .fill({ color: 0xffffff, alpha: this._hover ? 0.2 : 0.11 });
       }
     }
 

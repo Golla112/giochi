@@ -50,21 +50,39 @@ export class Reels extends Container {
   }
 
   #build() {
-    // Fondo scuro dei rulli
+    // Fondo scuro dei rulli con gradiente e celle integrali
     const bg = new Graphics();
     bg.rect(0, 0, this.width3, this.height3).fill({ color: this.theme.chipBar });
-    bg.rect(0, 0, this.width3, this.height3 * 0.45).fill({ color: this.theme.gold, alpha: 0.07 });
-    bg.rect(0, this.height3 * 0.6, this.width3, this.height3 * 0.4).fill({ color: 0x000000, alpha: 0.22 });
+    const bands = 18;
+    for (let i = 0; i < bands; i++) {
+      const t = i / (bands - 1);
+      bg.rect(0, (this.height3 / bands) * i, this.width3, this.height3 / bands + 1)
+        .fill({ color: 0x000000, alpha: 0.05 + t * 0.3 });
+    }
+    bg.rect(0, 0, this.width3, this.height3 * 0.42).fill({ color: this.theme.gold, alpha: 0.09 });
+    // Piastre delle celle: danno profondita' e fanno risaltare i simboli
+    for (let r = 0; r < GRID.cols; r++) {
+      for (let row = 0; row < GRID.rows; row++) {
+        const px = r * this.cell + 5;
+        const py = row * this.cellH + 5;
+        const cw = this.cell - 10;
+        const ch = this.cellH - 10;
+        bg.roundRect(px, py, cw, ch, 14).fill({ color: 0x05030a, alpha: (r + row) % 2 ? 0.34 : 0.24 });
+        bg.roundRect(px, py, cw, ch, 14).stroke({ width: 1.5, color: this.theme.goldLight, alpha: 0.13 });
+      }
+    }
     this.addChild(bg);
 
     for (let r = 0; r < GRID.cols; r++) {
       const col = new Container();
       col.x = r * this.cell;
 
-      // Velo caldo per colonna: alterna leggermente per non sembrare piatto
+      // Velo per colonna: alterna leggermente per non sembrare piatto
       const shade = new Graphics();
       shade.rect(0, 0, this.cell, this.height3)
-        .fill({ color: 0x000000, alpha: r % 2 ? 0.1 : 0.2 });
+        .fill({ color: 0x000000, alpha: r % 2 ? 0.06 : 0.14 });
+      shade.rect(0, 0, 3, this.height3).fill({ color: 0x000000, alpha: 0.35 });
+      shade.rect(this.cell - 3, 0, 3, this.height3).fill({ color: 0x000000, alpha: 0.35 });
       col.addChild(shade);
 
       const inner = new Container();
@@ -94,22 +112,28 @@ export class Reels extends Container {
       this.reels.push({ col, inner, sprites, strip, anim: null, lastTick: 0, budget: 0 });
     }
 
-    // Divisori colorati fra i rulli (dettaglio da cabinet classico)
+    // Divisori sottili fra i rulli con piccolo diamante in alto
     const div = new Graphics();
     for (let i = 1; i < GRID.cols; i++) {
       const x = i * this.cell;
-      const c = i % 2 ? (this.theme?.gold ?? 0xe0483a) : (this.theme?.goldLight ?? 0x2fb0a8);
-      for (let y = 0; y < this.height3; y += 30) {
-        div.rect(x - 1.5, y + 3, 3, 17).fill({ color: c, alpha: 0.65 });
+      div.rect(x - 1, 0, 2, this.height3).fill({ color: this.theme.gold, alpha: 0.34 });
+      div.rect(x - 0.5, 0, 1, this.height3).fill({ color: this.theme.goldLight, alpha: 0.35 });
+      for (let row = 1; row < GRID.rows; row++) {
+        const cy = row * this.cellH;
+        div.moveTo(x - 6, cy).lineTo(x, cy - 6).lineTo(x + 6, cy).lineTo(x, cy + 6).closePath()
+          .fill({ color: this.theme.gold, alpha: 0.75 });
       }
     }
     div.eventMode = 'none';
     this.addChild(div);
 
-    // Sfumatura in alto/basso per dare profondita'
+    // Sfumatura e riflesso vetro in alto/basso
     const vignette = new Graphics();
-    vignette.rect(0, 0, this.width3, 26).fill({ color: 0x0a0402, alpha: 0.45 });
-    vignette.rect(0, this.height3 - 26, this.width3, 26).fill({ color: 0x0a0402, alpha: 0.45 });
+    for (let i = 0; i < 10; i++) {
+      vignette.rect(0, i * 4, this.width3, 5).fill({ color: 0x050308, alpha: 0.5 - i * 0.045 });
+      vignette.rect(0, this.height3 - 40 + i * 4, this.width3, 5).fill({ color: 0x050308, alpha: 0.05 + i * 0.045 });
+    }
+    vignette.rect(0, 0, this.width3, 12).fill({ color: 0xffffff, alpha: 0.08 });
     vignette.eventMode = 'none';
     this.addChild(vignette);
 
