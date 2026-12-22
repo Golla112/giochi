@@ -132,6 +132,7 @@ export class CasinoGame {
     this.phase = 'setup';
     this.revealed = true;
     this.revealAt = 0;
+    this._baccaratRevealed = false;
     this.busy = false;
     this.dead = false;
 
@@ -772,9 +773,10 @@ export class CasinoGame {
     this.phase = 'setup';
     this.revealed = true;
     this.revealAt = 0;
+    this._baccaratRevealed = false;
     this.gen += 1;
     this.roundSlots = [];
-    this.c3d?.syncCards([], { sicilian: this.game === 'setteemezzo' });
+    this.c3d?.syncCards([], { sicilian: this.game === 'setteemezzo', exit: 'collect' });
     this.c3d?.syncChips(this.#setupChipSpecs());
     this.#render();
   }
@@ -922,7 +924,7 @@ export class CasinoGame {
     return [];
   }
 
-  #syncCardsFor(round, { hideBaccarat = false } = {}) {
+  #syncCardsFor(round, { hideBaccarat = false, baccaratReveal = false } = {}) {
     const g = this.gen;
     const specs = [];
 
@@ -996,19 +998,29 @@ export class CasinoGame {
 
     if (round.game === 'baccarat') {
       const base = { player: { x: -1.86, z: -0.06 }, banker: { x: 1.86, z: -0.06 } };
-      for (const side of ['player', 'banker']) {
-        const b = base[side];
-        const len = round[side].cards.length;
-        round[side].cards.forEach((c, i) => {
+      // Ordine di distribuzione reale: Punto, Banco, Punto, Banco, poi le terze carte.
+      const pc = round.player.cards;
+      const bc = round.banker.cards;
+      const maxLen = Math.max(pc.length, bc.length);
+      for (let i = 0; i < maxLen; i++) {
+        for (const side of ['player', 'banker']) {
+          const cards = side === 'player' ? pc : bc;
+          const c = cards[i];
+          if (!c) continue;
+          const b = base[side];
+          const len = cards.length;
           specs.push({
             key: `${g}:bac:${side}:${i}`, card: hideBaccarat ? null : c, faceDown: hideBaccarat,
             pos: { x: b.x + (i - (len - 1) / 2) * 0.8, y: 0.036 + i * 0.0006, z: b.z + (i === 2 ? 0.18 : 0) },
             flat: (i - 0.5) * 0.05,
           });
-        });
+        }
       }
-      const res = this.c3d?.syncCards(specs, { sicilian: false, step: 0.15, startDelay: 0.06 }) ?? { added: 0, total: 0 };
-      this.#dealTicks(res, 0.15, 0.06);
+      const opts = baccaratReveal
+        ? { sicilian: false, step: 0.15, startDelay: 0.06, flipStep: 0.4, flipAfter: 0.05, flipDur: 0.5 }
+        : { sicilian: false, step: 0.15, startDelay: 0.06 };
+      const res = this.c3d?.syncCards(specs, opts) ?? { added: 0, total: 0, flips: 0 };
+      if (!baccaratReveal) this.#dealTicks(res, 0.15, 0.06);
       return res;
     }
 
@@ -1068,6 +1080,7 @@ export class CasinoGame {
       return;
     }
 
+    this._baccaratRevealed = false;
     const sync = this.#syncCardsFor(round, { hideBaccarat: round.game === 'baccarat' });
     this.c3d?.syncChips(this.#syncChipSpecsFor(round));
 
@@ -1089,23 +1102,34 @@ export class CasinoGame {
       this.phase = 'settled';
       this.revealed = false;
       const flip = round.game === 'blackjack' || round.game === 'setteemezzo' ? 0.5 : 0;
-      this.revealAt = this.time + sync.total + flip + 0.35;
+      this.revealAt = this.time + sync.total + flip + (round.game === 'baccarat' ? 0.2 : 0.35);
     }
     this.#render();
   }
 
   #onReveal() {
-    this.revealed = true;
-    this.revealAt = 0;
     const r = this.round;
+    this.revealAt = 0;
+    if (r && r.game === 'baccarat' && !this._baccaratRevealed) {
+      // Fase 1: le carte coperte si girano una alla volta sul tavolo.
+      this._baccaratRevealed = true;
+      this.revealed = false;
+      const res = this.#syncCardsFor(r, { hideBaccarat: false, baccaratReveal: true });
+      const n = res?.flips ?? (r.player.cards.length + r.banker.cards.length);
+      for (let i = 0; i < n; i++) {
+        setTimeout(() => { if (!this.dead) audio.play('tick'); }, 50 + i * 400);
+      }
+      this.revealAt = this.time + 0.05 + Math.max(0, n - 1) * 0.4 + 0.5 + 0.12;
+      this.#render();
+      return;
+    }
+    this.revealed = true;
     if (r) {
       const stake = r.totalStakeCents ?? r.betCents ?? 0;
       if (r.totalWinCents > 0) audio.play('win');
       else if (r.phase === 'settled') audio.play('stop');
       if (r.game === 'roulette') audio.play(r.totalWinCents > stake ? 'win' : 'stop');
       if (r.game === 'baccarat') {
-        // scopre le carte che erano coperte sul tavolo
-        this.#syncCardsFor(r, { hideBaccarat: false });
         this.#pushHistory(this.#historyEntry(r));
       } else if (r.game === 'roulette') {
         this.c3d?.showWinningSpot?.(r.pocket);
@@ -1291,7 +1315,7 @@ export class CasinoGame {
         info = 'PIAZZA LE PUNTATE';
         detail = 'Tocca GIOCATORE, BANCO o PAREGGIO per aggiungere il gettone selezionato';
       } else if (!this.revealed) {
-        info = 'CARTE SUL TAVOLO…';
+        info = this._baccaratRevealed ? 'SCOPRE LE CARTE…' : 'CARTE SUL TAVOLO…';
         detail = `Puntato ${money(r.totalStakeCents)}`;
       } else {
         const nat = (r.player.natural || r.banker.natural) ? ' · NATURALE' : '';

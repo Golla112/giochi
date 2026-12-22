@@ -155,6 +155,30 @@ const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 const easeOutQuart = (t) => 1 - (1 - t) ** 4;
 const lerp = (a, b, t) => a + (b - a) * t;
 
+// appoggi riusati dal mazziere (cinematica inversa e sguardo)
+const _dealerAct = new THREE.Vector3();
+const _dealerLookT = new THREE.Vector3();
+const _dealerInv = new THREE.Quaternion();
+const _dealerRestR = new THREE.Vector3();
+const _dealerRestL = new THREE.Vector3();
+const _dealerRestL2 = new THREE.Vector3();
+const _dealerActL = new THREE.Vector3();
+const _dealerDir = new THREE.Vector3();
+const _dealerReachP = new THREE.Vector3();
+const _dealerBendR = new THREE.Vector3();
+const _dealerBendL = new THREE.Vector3();
+const _dealerLookL = new THREE.Vector3();
+const _ikDir = new THREE.Vector3();
+const _ikPole = new THREE.Vector3();
+const _ikElbow = new THREE.Vector3();
+const _ikUpper = new THREE.Vector3();
+const _ikHand = new THREE.Vector3();
+const _ikFore = new THREE.Vector3();
+const _ikDown = new THREE.Vector3(0, -1, 0);
+const _ikQ1 = new THREE.Quaternion();
+const _ikQ2 = new THREE.Quaternion();
+const _ikQInv = new THREE.Quaternion();
+
 const CHIP_LABELS = {
   0x8b5a2b: '0,50',
   0x2f6fd0: '1',
@@ -1141,10 +1165,12 @@ export class Casino3D {
       // dita in due falangi, leggermente arcuate verso il tavolo
       const flen = [0.05, 0.06, 0.056, 0.044];
       const fx = [-0.03, -0.01, 0.011, 0.03];
+      const fingers = [];
       for (let f = 0; f < 4; f++) {
         const root = new THREE.Group();
         root.position.set(fx[f], -0.072, 0.004);
-        root.rotation.x = -0.08 - f * 0.015;
+        const baseX = -0.08 - f * 0.015;
+        root.rotation.x = baseX;
         root.rotation.z = side * (f - 1.5) * 0.025;
         const prox = new THREE.Mesh(new THREE.CapsuleGeometry(0.0112, flen[f] * 0.42, 5, 10), M.skinPlain);
         prox.position.y = -flen[f] * 0.27;
@@ -1152,13 +1178,15 @@ export class Casino3D {
         root.add(prox);
         const tip = new THREE.Group();
         tip.position.y = -flen[f] * 0.52;
-        tip.rotation.x = -0.34;
+        const baseTip = -0.34;
+        tip.rotation.x = baseTip;
         const dist = new THREE.Mesh(new THREE.CapsuleGeometry(0.0098, flen[f] * 0.34, 5, 10), M.skinPlain);
         dist.position.y = -flen[f] * 0.2;
         dist.castShadow = true;
         tip.add(dist);
         root.add(tip);
         hand.add(root);
+        fingers.push({ root, tip, baseX, baseTip });
       }
       const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.036, 5, 10), M.skinPlain);
       thumb.position.set(-side * 0.047, -0.024, 0.016);
@@ -1166,7 +1194,7 @@ export class Casino3D {
       thumb.castShadow = true;
       hand.add(thumb);
       elbow.add(hand);
-      return { shoulder, elbow, hand };
+      return { shoulder, elbow, hand, fingers };
     };
     const armL = makeArm(-1);
     const armR = makeArm(1);
@@ -1187,13 +1215,43 @@ export class Casino3D {
     this.dealer = {
       group: g, armL, armR, headPivot, head, eyes, brows,
       baseY: -1.82, blinkAt: 2.4, blinkT: 0, blinkDur: 0.16,
-      look: 0, saccX: 0, saccY: 0, saccTX: 0, saccTY: 0, saccT: 0.4, gazeYaw: 0, gazePitch: 0.12,
+      look: 0, saccX: 0, saccY: 0, saccTX: 0, saccTY: 0, saccT: 0.4,
+      lookPoint: new THREE.Vector3(0, 0.12, 0.35), reach: 0,
     };
   }
 
   /** Il croupier allunga il braccio verso il tavolo (quando pesca una carta). */
   dealerPulse() {
     this.dealPulse = 0.55;
+  }
+
+  /** Cinematica inversa a due ossa: porta la mano sul bersaglio (spazio locale del mazziere). */
+  #solveArm(arm, side, target, bend) {
+    const S = arm.shoulder.position;
+    const L1 = 0.295, L2 = 0.295;
+    _ikDir.subVectors(target, S);
+    let d = _ikDir.length();
+    const maxD = L1 + L2 - 0.006;
+    if (d > maxD) { _ikDir.multiplyScalar(maxD / d); d = maxD; } else if (d < 1e-4) { _ikDir.set(0, -1, 0); d = 1e-4; }
+    _ikDir.normalize();
+    const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+    _ikPole.copy(bend);
+    _ikPole.addScaledVector(_ikDir, -_ikPole.dot(_ikDir));
+    if (_ikPole.lengthSq() < 1e-6) _ikPole.set(side, -0.5, 0);
+    _ikPole.normalize();
+    _ikElbow.copy(S).addScaledVector(_ikDir, a).addScaledVector(_ikPole, h);
+    // spalla: ruota la direzione di riposo del braccio (0,-1,0) verso il gomito
+    _ikUpper.subVectors(_ikElbow, S).normalize();
+    _ikQ1.setFromUnitVectors(_ikDown, _ikUpper);
+    arm.shoulder.quaternion.copy(_ikQ1);
+    // gomito: piega l'avambraccio verso la mano
+    _ikHand.copy(S).addScaledVector(_ikDir, d);
+    _ikFore.subVectors(_ikHand, _ikElbow).normalize();
+    _ikQInv.copy(_ikQ1).invert();
+    _ikFore.applyQuaternion(_ikQInv);
+    _ikQ2.setFromUnitVectors(_ikDown, _ikFore);
+    arm.elbow.quaternion.copy(_ikQ2);
   }
 
   /* ── roulette 3D ─────────────────────────────────────────────────────── */
@@ -1475,6 +1533,7 @@ export class Casino3D {
       flipFrom: Math.PI / 2,
       flipTo: null,
       flipT: 0,
+      flipDur: 0.5,
       startYaw: (spec.pos.x - this.shoe.x) * 0.22 + (spec.pos.z - this.shoe.z) * 0.08,
     };
   }
@@ -1495,9 +1554,22 @@ export class Casino3D {
    * Le carte nuove entrano dallo shoe una dopo l'altra; quelle che cambiano
    * da coperte a scoperte si girano; quelle non più richieste spariscono.
    */
-  syncCards(specs, { sicilian = false, step = 0.17, startDelay = 0.06 } = {}) {
+  #disposeCard(entry) {
+    this.scene.remove(entry.mesh);
+    entry.mesh.geometry?.dispose?.();
+    entry.front?.dispose?.();
+    entry.back?.dispose?.();
+    const i = this.anims.indexOf(entry);
+    if (i >= 0) this.anims.splice(i, 1);
+  }
+
+  syncCards(specs, {
+    sicilian = false, step = 0.17, startDelay = 0.06,
+    flipStep = 0, flipAfter = 0, flipDur = 0.5, exit = 'collect',
+  } = {}) {
     const seen = new Set();
     let added = 0;
+    let flips = 0;
 
     for (const spec of specs) {
       seen.add(spec.key);
@@ -1507,7 +1579,6 @@ export class Casino3D {
         const entry = this.#spawnCard(spec, sicilian, delay);
         this.cardMap.set(spec.key, entry);
         this.anims.push(entry);
-        this.pulseTimes.push(this.time + delay + 0.02);
         added += 1;
         continue;
       }
@@ -1518,13 +1589,14 @@ export class Casino3D {
 
       const wantDown = !!spec.faceDown || !spec.card || spec.card.hidden;
       const cid = wantDown ? null : Casino3D.#cardId(spec.card);
-      if (!wantDown && existing.cardId !== cid) {
+      // carta coperta (dorso a vista) che non mostra ancora la faccia
+      const wasHidden = existing.hidden || existing.faceDown || existing.cardId === null;
+      if (!wantDown && !wasHidden && existing.cardId !== cid) {
         // in questa posizione c'è una carta diversa (es. dopo una divisione):
         // la nuova carta entra dallo shoe come una carta appena servita
         this.#applyFace(existing, spec.card, sicilian);
         existing.faceDown = false;
         existing.delay = startDelay + added * step;
-        this.pulseTimes.push(this.time + existing.delay + 0.02);
         existing.start.copy(this.shoe);
         existing.t = 0;
         existing.anim = 'deal';
@@ -1533,31 +1605,49 @@ export class Casino3D {
         existing.mesh.position.copy(this.shoe);
         existing.mesh.scale.setScalar(existing.targetScale);
         added += 1;
-      } else if (wantDown !== existing.faceDown) {
+      } else if (wantDown !== existing.faceDown || (!wantDown && (existing.hidden || existing.cardId !== cid))) {
+        // la carta è già sul tavolo: si gira sul posto, senza tornare nello shoe
         existing.faceDown = wantDown;
         existing.flipFrom = existing.rotX;
         existing.flipTo = wantDown ? Math.PI / 2 : -Math.PI / 2;
         existing.flipT = 0;
+        existing.flipDur = flipDur;
+        const wait = existing.anim === 'deal' ? 0 : flipAfter + flips * flipStep;
+        existing.delay = wait;
         existing.anim = 'flip';
+        flips += 1;
         if (!wantDown) this.#applyFace(existing, spec.card, sicilian);
       } else if (!wantDown && existing.hidden) {
         this.#applyFace(existing, spec.card, sicilian);
       }
     }
 
+    // Le carte che non servono più vengono raccolte dal mazziere (o rimosse).
+    const exiting = [];
     for (const [key, entry] of [...this.cardMap]) {
       if (seen.has(key)) continue;
       this.cardMap.delete(key);
-      this.scene.remove(entry.mesh);
-      entry.mesh.geometry.dispose();
-      entry.front.dispose();
-      entry.back.dispose();
-      const i = this.anims.indexOf(entry);
-      if (i >= 0) this.anims.splice(i, 1);
+      exiting.push(entry);
     }
+    exiting.forEach((entry, i) => {
+      if (exit === 'collect' && this.game !== 'roulette') {
+        entry.anim = 'collect';
+        entry.t = 0;
+        entry.delay = 0.04 + i * 0.05;
+        entry.startPos = entry.mesh.position.clone();
+        entry.startRotX = entry.rotX ?? entry.mesh.rotation.x;
+        entry.startRotY = entry.mesh.rotation.y;
+        entry.spinDir = i % 2 ? 1 : -1;
+        entry.collectSide = entry.startPos.x >= 0 ? 1 : -1;
+        entry.mesh.position.y = Math.max(entry.mesh.position.y, entry.target?.y ?? entry.startPos.y);
+        entry.startPos.copy(entry.mesh.position);
+      } else {
+        this.#disposeCard(entry);
+      }
+    });
 
     if (!specs.length) this.pulseTimes.length = 0;
-    return { added, total: startDelay + added * step + (added ? 0.45 : 0) };
+    return { added, flips, total: startDelay + added * step + (added ? 0.45 : 0) };
   }
 
   /* ── fiches ──────────────────────────────────────────────────────────── */
@@ -1732,16 +1822,39 @@ export class Casino3D {
             entry.mesh.scale.setScalar(entry.targetScale);
           }
         } else if (entry.anim === 'flip') {
-          entry.flipT += dt / 0.42;
+          entry.flipT += dt / (entry.flipDur ?? 0.5);
           const p = clamp01(entry.flipT);
-          const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+          // giro morbido: la carta si stacca dal panno a metà giro e ricade
+          const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
           entry.rotX = lerp(entry.flipFrom, entry.flipTo, e);
+          const lift = Math.sin(Math.PI * p);
           entry.mesh.rotation.x = entry.rotX;
-          entry.mesh.position.y = entry.target.y + Math.sin(Math.PI * p) * 0.13;
+          entry.mesh.rotation.y = entry.flat + lift * 0.13 * (entry.target.x > 0 ? -1 : 1);
+          entry.mesh.position.x = entry.target.x - lift * 0.04 * (entry.target.x > 0 ? 1 : -1);
+          entry.mesh.position.y = entry.target.y + lift * 0.2 + Math.sin(Math.min(1, p * 2.6) * Math.PI) * 0.035;
+          entry.mesh.position.z = entry.target.z + lift * 0.08;
           if (p >= 1) {
             entry.anim = 'idle';
             entry.mesh.position.copy(entry.target);
+            entry.mesh.rotation.y = entry.flat;
+            entry.mesh.rotation.x = entry.flipTo;
+            entry.rotX = entry.flipTo;
           }
+        } else if (entry.anim === 'collect') {
+          entry.t += dt / 0.55;
+          const p = clamp01(entry.t);
+          const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+          const sp = entry.startPos;
+          const side = entry.collectSide ?? 1;
+          const pos = entry.mesh.position;
+          pos.x = lerp(sp.x, side * 0.62, e);
+          pos.z = lerp(sp.z, -2.3, e);
+          pos.y = lerp(sp.y, 0.12, e) + Math.sin(Math.PI * p) * 0.4;
+          entry.mesh.rotation.x = entry.startRotX + p * Math.PI * 2 * (entry.spinDir ?? 1);
+          entry.mesh.rotation.y = entry.startRotY + p * 1.1 * (entry.spinDir ?? 1);
+          entry.rotX = entry.mesh.rotation.x;
+          entry.mesh.scale.setScalar(entry.targetScale * (1 - 0.6 * e));
+          if (p >= 1) this.#disposeCard(entry);
         }
       } else if (entry.group) {
         // fiche
@@ -1801,75 +1914,180 @@ export class Casino3D {
       }
     }
 
-    // croupier: respiro, sguardo, battito di ciglia e gesto di pesca
+    // croupier: segue le carte con sguardo, postura e braccio (cinematica inversa)
     if (this.dealer) {
       const d = this.dealer;
-      while (this.pulseTimes.length && this.time >= this.pulseTimes[0]) {
-        this.pulseTimes.shift();
-        this.dealPulse = 0.55;
-      }
       this.dealPulse = Math.max(0, this.dealPulse - dt);
-      const pulse = this.dealPulse > 0 ? Math.sin((1 - this.dealPulse / 0.55) * Math.PI) : 0;
+      const nod = this.dealPulse > 0 ? Math.sin((1 - this.dealPulse / 0.55) * Math.PI) : 0;
       const t = this.time;
+      const g = d.group;
 
-      // postura: leggero respiro, spostamento di peso e inclinazione verso il tavolo
-      d.group.position.y = d.baseY + Math.sin(t * 1.22) * 0.009;
-      d.group.rotation.z = Math.sin(t * 0.4) * 0.012;
-      d.group.rotation.y = Math.sin(t * 0.31) * 0.035 + pulse * 0.15;
-      d.group.rotation.x = pulse * 0.07;
+      // 1) Cosa sta facendo: carte in volo, carte che si girano, raccolta o fiches
+      let action = null;
+      let lookAt = null;
+      let wantReach = 0;
+      let dealE = null, flipE = null, pendDeal = null, pendFlip = null, collE = null;
+      let pendD = 9;
+      let chipSum = null, chipN = 0;
+      for (const e of this.anims) {
+        if (e.group) {
+          if (e.anim === 'exit') {
+            if (!chipSum) chipSum = new THREE.Vector3();
+            chipSum.add(e.group.position);
+            chipN += 1;
+          }
+          continue;
+        }
+        if (!e.mesh) continue;
+        if (e.anim === 'deal') {
+          if (e.delay > 0) { if (e.delay < pendD) { pendD = e.delay; pendDeal = e; pendFlip = null; } }
+          else if (!dealE || e.t > dealE.t) dealE = e;
+        } else if (e.anim === 'flip') {
+          if (e.delay > 0) { if (e.delay < pendD) { pendD = e.delay; pendFlip = e; pendDeal = null; } }
+          else if (!flipE || e.flipT < flipE.flipT) flipE = e;
+        } else if (e.anim === 'collect' && !(e.delay > 0)) {
+          if (!collE || e.t > collE.t) collE = e;
+        }
+      }
+      if (dealE) {
+        // accompagna la carta appena partita dallo shoe fino al panno
+        action = _dealerAct.copy(dealE.mesh.position);
+        lookAt = _dealerLookT.copy(dealE.target);
+        wantReach = 0.95;
+      } else if (flipE) {
+        // tocca il bordo della carta che si sta girando
+        action = _dealerAct.copy(flipE.target);
+        action.y += 0.05;
+        action.z += 0.16;
+        lookAt = _dealerLookT.copy(flipE.mesh.position);
+        wantReach = 0.8;
+      } else if (pendDeal && pendD < 0.3) {
+        // mano pronta sulla bocca dello shoe
+        action = _dealerAct.copy(this.shoe);
+        lookAt = _dealerLookT.copy(pendDeal.target);
+        wantReach = 0.75;
+      } else if (pendFlip && pendD < 0.2) {
+        action = _dealerAct.copy(pendFlip.target);
+        action.z += 0.16;
+        lookAt = _dealerLookT.copy(pendFlip.target);
+        wantReach = 0.6;
+      } else if (collE) {
+        action = _dealerAct.copy(collE.mesh.position);
+        lookAt = _dealerLookT.copy(collE.mesh.position);
+        wantReach = 0.5;
+      } else if (chipN > 0) {
+        action = _dealerAct.copy(chipSum).multiplyScalar(1 / chipN);
+        lookAt = _dealerLookT.copy(action);
+        wantReach = 0.35;
+      } else if (this.game === 'roulette' && this.wheel && (this.wheel.active || (this.wheel.holdUntil && t < this.wheel.holdUntil))) {
+        lookAt = _dealerLookT.set(0, 0.2, -1.42);
+        wantReach = 0.12;
+      } else {
+        // a riposo lo sguardo spazia sul tavolo
+        lookAt = _dealerLookT.set(
+          Math.sin(t * 0.33) * 1.05 + Math.sin(t * 0.71 + 1.3) * 0.25,
+          0.12,
+          0.25 + Math.cos(t * 0.41) * 0.35,
+        );
+      }
 
-      // braccia: la destra pesca verso lo shoe, la sinistra accompagna
-      d.armR.shoulder.rotation.x = -0.13 - pulse * 0.3 + Math.sin(t * 1.22 + 0.5) * 0.008;
-      d.armR.shoulder.rotation.z = -0.03 + pulse * 0.5;
-      d.armR.elbow.rotation.x = -1.34 + pulse * 0.5;
-      d.armR.hand.rotation.x = -0.08 - pulse * 0.16;
-      d.armL.shoulder.rotation.x = -0.13 - pulse * 0.08 + Math.sin(t * 1.22 + 0.2) * 0.007;
-      d.armL.shoulder.rotation.z = 0.03 - pulse * 0.04;
-      d.armL.elbow.rotation.x = -1.34 + pulse * 0.08;
-      d.armL.hand.rotation.x = -0.08 + pulse * 0.04;
+      // 2) Inseguimento morbido di sguardo e braccio
+      d.lookPoint.lerp(lookAt, 1 - Math.exp(-dt * 6.5));
+      d.reach += (wantReach - d.reach) * (1 - Math.exp(-dt * 11));
+      d.look += ((wantReach > 0.12 ? 1 : 0) - d.look) * Math.min(1, dt * 5);
 
-      // testa: segue il gioco (la scarpa a destra, poi il tavolo al centro)
-      d.look += ((pulse > 0.05 ? 1 : 0) - d.look) * Math.min(1, dt * 5);
+      // 3) Postura: busto che si china e ruota verso l'azione, respiro e peso
+      const sx = Math.max(-1, Math.min(1, d.lookPoint.x / 2.6));
+      const fwd = Math.max(0, Math.min(1, (d.lookPoint.z + 1.8) / 2.2));
+      const lean = d.reach;
+      g.position.set(
+        sx * 0.14 * lean + Math.sin(t * 0.4) * 0.006,
+        d.baseY + Math.sin(t * 1.22) * 0.009,
+        -2.8 + fwd * 0.3 * lean,
+      );
+      g.rotation.set(
+        0.01 + fwd * 0.085 * lean + Math.sin(t * 0.6) * 0.004,
+        sx * 0.24 * (0.3 + 0.7 * lean) + Math.sin(t * 0.31) * 0.018,
+        -sx * 0.06 * lean + Math.sin(t * 0.4) * 0.01,
+      );
+
+      // 4) Braccia: cinematica inversa a due ossa verso il punto d'azione
+      _dealerInv.copy(g.quaternion).invert();
+      const toLocal = (world, out) => out.copy(world).sub(g.position).applyQuaternion(_dealerInv).divideScalar(g.scale.x);
+      const restR = _dealerRestR.set(0.286, 0.993 + Math.sin(t * 1.22 + 0.4) * 0.004, 0.281);
+      const restL = _dealerRestL.set(-0.286, 0.993 + Math.sin(t * 1.22 + 0.2) * 0.004, 0.281);
+      let targetR = restR;
+      if (action) {
+        const aLocal = toLocal(action, _dealerActL);
+        const dir = _dealerDir.subVectors(aLocal, d.armR.shoulder.position);
+        if (dir.lengthSq() > 1e-6) dir.normalize();
+        const reachP = _dealerReachP.copy(d.armR.shoulder.position).addScaledVector(dir, 0.555);
+        targetR = restR.lerp(reachP, Math.min(1, d.reach));
+      }
+      const targetL = _dealerRestL2.copy(restL);
+      targetL.x += sx * 0.03 * lean;
+      targetL.z += fwd * 0.03 * lean;
+      this.#solveArm(d.armR, 1, targetR, _dealerBendR.set(0.32, -0.56, -0.76));
+      this.#solveArm(d.armL, -1, targetL, _dealerBendL.set(-0.32, -0.56, -0.76));
+      const grip = d.reach * (0.78 + 0.22 * Math.sin(t * 7.5));
+      d.armR.hand.rotation.x = lerp(-0.08, -0.36, d.reach) + Math.sin(t * 1.22) * 0.01;
+      d.armR.hand.rotation.z = -0.06 * (1 - d.reach);
+      d.armL.hand.rotation.x = -0.08 + Math.sin(t * 1.22 + 0.3) * 0.008;
+      d.armL.hand.rotation.z = 0.06;
+      for (const f of d.armR.fingers) {
+        f.root.rotation.x = f.baseX - 0.5 * grip;
+        f.tip.rotation.x = f.baseTip - 0.55 * grip;
+      }
+      for (const f of d.armL.fingers) {
+        f.root.rotation.x = f.baseX - 0.08 * d.reach;
+        f.tip.rotation.x = f.baseTip - 0.1 * d.reach;
+      }
+
+      // 5) Testa: guarda il punto d'azione (o spazia a riposo)
+      const lLocal = toLocal(d.lookPoint, _dealerLookL);
+      const relX = lLocal.x - d.headPivot.position.x;
+      const relY = lLocal.y - (d.headPivot.position.y + 0.12);
+      const relZ = lLocal.z - d.headPivot.position.z;
+      const desYaw = Math.max(-0.6, Math.min(0.6, Math.atan2(relX, Math.max(0.25, relZ))));
+      const desPitch = Math.max(-0.08, Math.min(0.6, Math.atan2(-relY, Math.hypot(relX, relZ))));
       const restYaw = Math.sin(t * 0.33) * 0.11 + Math.sin(t * 0.71 + 1.7) * 0.025;
-      const restPitch = 0.13 + Math.sin(t * 0.27 + 0.8) * 0.03;
-      const actYaw = this.game === 'roulette' ? -0.04 : 0.42;
-      const actPitch = 0.34;
-      const yaw = restYaw + (actYaw - restYaw) * d.look;
-      const pitch = restPitch + (actPitch - restPitch) * d.look;
+      const restPitch = 0.12 + Math.sin(t * 0.27 + 0.8) * 0.03;
+      const yaw = restYaw + (desYaw - restYaw) * d.look;
+      const pitch = restPitch + (desPitch - restPitch) * d.look;
       d.headPivot.rotation.y = yaw;
-      d.headPivot.rotation.x = pitch + pulse * 0.04;
+      d.headPivot.rotation.x = pitch + nod * 0.06 + Math.sin(t * 1.22) * 0.005;
       d.headPivot.rotation.z = -yaw * 0.1 + Math.sin(t * 0.5) * 0.012;
 
-      // occhi: piccoli spostamenti rapidi dello sguardo (saccadi)
+      // 6) Occhi: saccadi e inseguimento dell'azione
       d.saccT -= dt;
       if (d.saccT <= 0) {
-        d.saccT = 0.55 + Math.random() * 1.5;
-        d.saccTX = (Math.random() - 0.5) * 0.2 - d.look * 0.1;
-        d.saccTY = (Math.random() - 0.5) * 0.09 + d.look * 0.08;
+        d.saccT = 0.5 + Math.random() * 1.4;
+        d.saccTX = (Math.random() - 0.5) * 0.18;
+        d.saccTY = (Math.random() - 0.5) * 0.08;
       }
       d.saccX += (d.saccTX - d.saccX) * Math.min(1, dt * 16);
       d.saccY += (d.saccTY - d.saccY) * Math.min(1, dt * 16);
-      const eyeYaw = Math.max(-0.26, Math.min(0.26, yaw * 0.1 + d.saccX + Math.sin(t * 0.37) * 0.015));
-      const eyePitch = Math.max(-0.16, Math.min(0.2, pitch * 0.14 - 0.03 + d.saccY));
+      const eyeYaw = Math.max(-0.32, Math.min(0.32, yaw * 0.55 + d.saccX * 0.6 + Math.sin(t * 0.37) * 0.015));
+      const eyePitch = Math.max(-0.2, Math.min(0.26, 0.02 + pitch * 0.38 + d.saccY * 0.6));
       for (const e of d.eyes) {
         e.rotation.y = eyeYaw;
         e.rotation.x = eyePitch;
       }
 
-      // sopracciglia: si alzano leggermente nel gesto di pesca
+      // 7) Sopracciglia: si alzano quando il mazziere agisce
       if (d.brows) {
-        const by = pulse * 0.0035;
+        const by = d.reach * 0.004 + nod * 0.002;
         for (const b of d.brows) b.position.y = by;
       }
 
-      // battito di ciglia
+      // battito di ciglia (più frequente durante il gesto)
       if (t > d.blinkAt) {
-        d.blinkT = 0.16;
-        d.blinkAt = t + 2.4 + Math.random() * 3.6;
+        d.blinkT = d.blinkDur;
+        d.blinkAt = t + (d.reach > 0.3 ? 1.6 : 2.4) + Math.random() * (d.reach > 0.3 ? 1.6 : 3.4);
       }
       if (d.blinkT > 0) {
         d.blinkT -= dt;
-        const p = Math.min(1, Math.max(0, d.blinkT / 0.16));
+        const p = Math.min(1, Math.max(0, d.blinkT / d.blinkDur));
         const k = 1 - 0.92 * Math.pow(Math.sin(p * Math.PI), 0.7);
         for (const e of d.eyes) e.scale.y = k;
       } else {
