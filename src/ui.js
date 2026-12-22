@@ -32,6 +32,14 @@ const lighten = (hex, amt) => {
   return (f(r) << 16) | (f(g) << 8) | f(b);
 };
 
+export const darken = (hex, amt) => {
+  const r = (hex >> 16) & 255;
+  const g = (hex >> 8) & 255;
+  const b = hex & 255;
+  const f = (v) => Math.max(0, Math.round(v * (1 - amt)));
+  return (f(r) << 16) | (f(g) << 8) | f(b);
+};
+
 export class Button extends Container {
   constructor({
     width = 160,
@@ -48,11 +56,20 @@ export class Button extends Container {
     onPress = null,
     circular = false,
     bevel = false,
+    font = FONT.ui,
+    letterSpacing = 0.5,
+    textStroke = null,
+    textStrokeWidth = 0,
+    subSize = 15,
+    subWeight = '600',
   } = {}) {
     super();
     this._w = width;
     this._h = height;
-    this._opts = { radius, fill, stroke, textColor, circular, bevel, weight, subColor, fillHover: COLORS.panelEdge };
+    this._opts = {
+      radius, fill, stroke, textColor, circular, bevel, weight, subColor,
+      textStroke, textStrokeWidth, fontSize, subSize, subWeight,
+    };
     this.enabled = true;
     this._hover = false;
 
@@ -62,25 +79,39 @@ export class Button extends Container {
     this.label = new Text({
       text: label,
       style: {
-        fontFamily: FONT.ui,
+        fontFamily: font,
         fontSize,
         fontWeight: weight,
         fill: textColor,
-        letterSpacing: 0.5,
+        letterSpacing,
         align: 'center',
+        dropShadow: { color: 0x000000, alpha: 0.55, blur: 4, distance: 2, angle: Math.PI / 2 },
       },
     });
+    if (textStroke) {
+      try {
+        this.label.style.stroke = { color: textStroke, width: textStrokeWidth || 4 };
+      } catch { /* niente contorno */ }
+    }
     this.label.anchor.set(0.5);
-    this.label.position.set(width / 2, sub ? height / 2 - 10 : height / 2);
+    this.label.position.set(width / 2, sub ? height / 2 - 11 : height / 2);
     this.addChild(this.label);
 
     if (sub) {
       this.subText = new Text({
         text: sub,
-        style: { fontFamily: FONT.ui, fontSize: 15, fontWeight: '600', fill: subColor, align: 'center' },
+        style: {
+          fontFamily: font,
+          fontSize: subSize,
+          fontWeight: subWeight,
+          fill: subColor,
+          align: 'center',
+          letterSpacing: 0.4,
+          dropShadow: { color: 0x000000, alpha: 0.5, blur: 3, distance: 1, angle: Math.PI / 2 },
+        },
       });
       this.subText.anchor.set(0.5);
-      this.subText.position.set(width / 2, height / 2 + 16);
+      this.subText.position.set(width / 2, height / 2 + 19);
       this.addChild(this.subText);
     }
 
@@ -90,7 +121,7 @@ export class Button extends Container {
 
     this.on('pointerover', () => { this._hover = true; this.redraw(); });
     this.on('pointerout', () => { this._hover = false; this.redraw(); });
-    this.on('pointerdown', () => { if (this.enabled) this.scale.set(0.97); });
+    this.on('pointerdown', () => { if (this.enabled) this.scale.set(0.965); });
     this.on('pointerup', () => { this.scale.set(1); });
     this.on('pointerupoutside', () => { this.scale.set(1); });
     this.on('pointertap', () => {
@@ -101,47 +132,91 @@ export class Button extends Container {
     this.redraw();
   }
 
+  /** Cambia i colori principali e ridisegna (es. GIRA verde -> STOP rosso). */
+  setColors({ fill, stroke, textColor, textStroke } = {}) {
+    if (fill !== undefined) this._opts.fill = fill;
+    if (stroke !== undefined) this._opts.stroke = stroke;
+    if (textColor !== undefined) this._opts.textColor = textColor;
+    if (textStroke !== undefined) this._opts.textStroke = textStroke;
+    this.redraw();
+  }
+
   redraw() {
-    const { radius, fill, stroke, circular, textColor } = this._opts;
+    const { radius, fill, stroke, circular, textColor, bevel } = this._opts;
     const w = this._w;
     const h = this._h;
     const g = this.bg;
     g.clear();
 
-    const base = this.enabled ? (this._hover ? lighten(fill, 0.14) : fill) : 0x14101f;
-    const edge = this.enabled ? (this._hover ? COLORS.gold : stroke) : 0x2a2340;
+    const on = this.enabled;
+    const hov = this._hover && on;
+    const base = on ? (hov ? lighten(fill, 0.16) : fill) : 0x15111d;
+    const hi = lighten(base, 0.55);
+    const edge = on ? (hov ? lighten(stroke, 0.35) : stroke) : 0x352f48;
+    const edgeLo = darken(edge, 0.58);
 
     if (circular) {
-      g.circle(w / 2, h / 2, Math.min(w, h) / 2).fill({ color: base, alpha: 1 });
-      g.circle(w / 2, h / 2, Math.min(w, h) / 2 - 3)
-        .stroke({ width: 3, color: edge, alpha: this.enabled ? 0.95 : 0.5 });
-      g.circle(w / 2, h / 2 - 4, Math.min(w, h) / 2 - 10)
-        .fill({ color: COLORS.goldLight, alpha: this.enabled ? 0.08 : 0.02 });
+      const r = Math.min(w, h) / 2;
+      const cx = w / 2;
+      const cy = h / 2;
+      if (on) g.circle(cx, cy, r + 6).fill({ color: hi, alpha: hov ? 0.3 : 0.12 });
+      // ombra e anello esterno
+      g.circle(cx, cy + 3, r).fill({ color: 0x000000, alpha: on ? 0.45 : 0.18 });
+      g.circle(cx, cy, r).fill({ color: edgeLo, alpha: on ? 1 : 0.55 });
+      g.circle(cx, cy, r - 2.8).fill({ color: base, alpha: 1 });
+      // luce in alto e profondita' in basso
+      g.ellipse(cx, cy - r * 0.36, r * 0.76, r * 0.52).fill({ color: hi, alpha: on ? (hov ? 0.42 : 0.3) : 0.06 });
+      g.ellipse(cx, cy + r * 0.5, r * 0.68, r * 0.38).fill({ color: 0x000000, alpha: on ? 0.26 : 0.08 });
+      // riflesso lucido
+      g.ellipse(cx - r * 0.1, cy - r * 0.48, r * 0.42, r * 0.18).fill({ color: 0xffffff, alpha: on ? (hov ? 0.5 : 0.32) : 0.05 });
+      g.circle(cx, cy, r - 5.5).stroke({ width: 1.5, color: hi, alpha: on ? 0.5 : 0.1 });
+      g.circle(cx, cy, r).stroke({ width: 3, color: edge, alpha: on ? 1 : 0.45 });
+      if (hov) g.circle(cx, cy, r + 1).stroke({ width: 2, color: lighten(stroke, 0.6), alpha: 0.85 });
     } else {
+      // alone luminoso all'hover
+      if (on) g.roundRect(-4, -4, w + 8, h + 8, radius + 4).fill({ color: hi, alpha: hov ? 0.26 : 0.1 });
       // ombra esterna
-      g.roundRect(0, 4, w, h, radius).fill({ color: 0x000000, alpha: this.enabled ? 0.38 : 0.16 });
-      g.roundRect(0, 0, w, h, radius).fill({ color: base, alpha: 1 });
+      g.roundRect(0, 5, w, h, radius).fill({ color: 0x000000, alpha: on ? 0.46 : 0.18 });
+      // bordo scuro esterno + corpo
+      g.roundRect(0, 0, w, h, radius).fill({ color: edgeLo, alpha: on ? 1 : 0.55 });
+      g.roundRect(3, 3, w - 6, h - 6, Math.max(2, radius - 2)).fill({ color: base, alpha: 1 });
       // gradiente verticale: luce in alto, profondita' in basso
-      g.roundRect(2, 2, w - 4, h * 0.52, Math.max(2, radius - 2))
-        .fill({ color: 0xffffff, alpha: this.enabled ? 0.2 : 0.04 });
-      g.roundRect(2, h * 0.48, w - 4, h * 0.5, Math.max(2, radius - 2))
-        .fill({ color: 0x000000, alpha: this.enabled ? 0.24 : 0.06 });
-      if (this._opts.bevel) {
-        g.roundRect(4, 4, w - 8, Math.max(4, h * 0.24), Math.max(3, radius - 4))
-          .fill({ color: 0xffffff, alpha: this.enabled ? 0.16 : 0.02 });
+      g.roundRect(5, 5, w - 10, h * 0.44, Math.max(2, radius - 4))
+        .fill({ color: hi, alpha: on ? (hov ? 0.36 : 0.26) : 0.05 });
+      g.roundRect(5, h * 0.56, w - 10, h * 0.38, Math.max(2, radius - 4))
+        .fill({ color: 0x000000, alpha: on ? 0.26 : 0.07 });
+      if (bevel) {
+        g.roundRect(7, 6, w - 14, Math.max(4, h * 0.2), Math.max(3, radius - 5))
+          .fill({ color: 0xffffff, alpha: on ? (hov ? 0.24 : 0.16) : 0.02 });
       }
-      g.roundRect(0, 0, w, h, radius).stroke({ width: 2.5, color: edge, alpha: this.enabled ? 0.95 : 0.4 });
-      g.roundRect(3.5, 3.5, w - 7, h - 7, Math.max(2, radius - 4))
-        .stroke({ width: 1, color: 0xffffff, alpha: this.enabled ? 0.16 : 0.02 });
-      // riflesso lucido in alto, come un gettone da casinò
-      if (this.enabled) {
-        g.roundRect(radius, 5, w - radius * 2, Math.max(6, h * 0.26), Math.max(4, radius - 6))
-          .fill({ color: 0xffffff, alpha: this._hover ? 0.2 : 0.11 });
+      // linea di luce superiore e di profondita' inferiore
+      if (on) {
+        g.roundRect(radius + 4, 7.5, w - (radius + 4) * 2, Math.max(2, h * 0.06), 2)
+          .fill({ color: 0xffffff, alpha: hov ? 0.55 : 0.4 });
+        g.roundRect(10, h - 8, w - 20, 2.5, 1.25).fill({ color: hi, alpha: 0.22 });
       }
+      // bordo interno luminoso e bordo colorato
+      g.roundRect(3, 3, w - 6, h - 6, Math.max(2, radius - 2))
+        .stroke({ width: 1.6, color: hi, alpha: on ? 0.5 : 0.1 });
+      g.roundRect(0, 0, w, h, radius).stroke({ width: 3, color: edge, alpha: on ? 1 : 0.45 });
+      // borchie dorate ai lati per i bottoni grandi
+      if (bevel && on && h >= 60 && !this.subText) {
+        for (const x of [17, w - 17]) {
+          g.circle(x, h / 2, 3.6).fill({ color: edge, alpha: 0.95 });
+          g.circle(x, h / 2, 2).fill({ color: lighten(edge, 0.55), alpha: 0.85 });
+          g.circle(x - 0.8, h / 2 - 0.9, 0.9).fill({ color: 0xffffff, alpha: 0.6 });
+        }
+      }
+      if (hov) g.roundRect(1.5, 1.5, w - 3, h - 3, Math.max(2, radius - 1)).stroke({ width: 1.5, color: lighten(stroke, 0.55), alpha: 0.8 });
     }
 
-    this.label.style.fill = this.enabled ? textColor : 0x5b5470;
-    if (this.subText) this.subText.style.fill = this.enabled ? this._opts.subColor : 0x453e58;
+    this.label.style.fill = on ? textColor : 0x5b5470;
+    if (this._opts.textStroke) {
+      try {
+        this.label.style.stroke = { color: on ? this._opts.textStroke : 0x2a2438, width: this._opts.textStrokeWidth || 4 };
+      } catch { /* niente contorno */ }
+    }
+    if (this.subText) this.subText.style.fill = on ? this._opts.subColor : 0x453e58;
   }
 
   setEnabled(value) {

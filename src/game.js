@@ -14,7 +14,7 @@ import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { BOX, FONT, GRID, LINE_COLORS, STAGE, money, themeOf } from './config.js';
 import { Reels } from './reels.js';
 import { Particles } from './particles.js';
-import { Button, makeText } from './ui.js';
+import { Button, darken, makeText } from './ui.js';
 import { Tweens, delay, ease } from './tween.js';
 import { audio } from './audio.js';
 import { api, newKey } from './api.js';
@@ -376,8 +376,9 @@ export class SlotGame {
 
     const { back, mute } = BOX.header;
     this.backButton = new Button({
-      width: back.s, height: back.s, radius: back.s / 2, label: '‹', fontSize: 32, circular: true,
-      fill: 0x0e0a18, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      width: back.s, height: back.s, radius: back.s / 2, label: '‹', fontSize: 36, weight: '900', letterSpacing: 0, circular: true, bevel: true,
+      fill: 0x1a1226, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      textStroke: darken(this.theme.gold, 0.7), textStrokeWidth: 4,
       onPress: () => { audio.play('click'); this.onExit?.(); },
     });
     this.backButton.position.set(back.x, back.y);
@@ -385,8 +386,9 @@ export class SlotGame {
     this.app.stage.addChild(this.backButton);
 
     this.muteButton = new Button({
-      width: mute.s, height: mute.s, radius: mute.s / 2, label: '♪', fontSize: 22, circular: true,
-      fill: 0x0e0a18, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      width: mute.s, height: mute.s, radius: mute.s / 2, label: '♪', fontSize: 25, weight: '900', letterSpacing: 0, circular: true, bevel: true,
+      fill: 0x1a1226, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      textStroke: darken(this.theme.gold, 0.7), textStrokeWidth: 3,
       onPress: () => {
         const muted = audio.toggleMute();
         this.muteButton.setLabel(muted ? '✕' : '♪');
@@ -851,17 +853,32 @@ export class SlotGame {
     this.app.stage.addChild(root);
 
     const bg = new Graphics();
-    bg.roundRect(0, 4, w, h, 16).fill({ color: 0x000000, alpha: 0.42 });
-    bg.roundRect(0, 0, w, h, 16).fill({ color: this.theme.msgBg, alpha: 0.96 });
-    bg.roundRect(2, 2, w - 4, h * 0.5, 14).fill({ color: 0xffffff, alpha: 0.07 });
-    bg.roundRect(2, h * 0.52, w - 4, h * 0.44, 14).fill({ color: 0x000000, alpha: 0.18 });
-    bg.roundRect(0, 0, w, h, 16).stroke({ width: 2.5, color: this.theme.msgEdge, alpha: 0.9 });
-    bg.roundRect(4, 4, w - 8, h - 8, 12).stroke({ width: 1, color: 0xffffff, alpha: 0.14 });
+    bg.roundRect(0, 5, w, h, 18).fill({ color: 0x000000, alpha: 0.45 });
+    bg.roundRect(-3, -3, w + 6, h + 6, 19).fill({ color: this.theme.msgEdge, alpha: 0.12 });
+    // bordo scuro esterno + corpo
+    bg.roundRect(0, 0, w, h, 18).fill({ color: darken(this.theme.msgEdge, 0.62), alpha: 1 });
+    bg.roundRect(2.5, 2.5, w - 5, h - 5, 15.5).fill({ color: this.theme.msgBg, alpha: 0.98 });
+    // gradiente: luce in alto, profondita' in basso
+    bg.roundRect(4.5, 4.5, w - 9, h * 0.44, 13).fill({ color: 0xffffff, alpha: 0.1 });
+    bg.roundRect(4.5, h * 0.56, w - 9, h * 0.38, 13).fill({ color: 0x000000, alpha: 0.24 });
+    // riflesso lucido superiore
+    bg.roundRect(22, 6.5, w - 44, Math.max(4, h * 0.16), 8).fill({ color: 0xffffff, alpha: 0.1 });
+    bg.roundRect(2.5, 2.5, w - 5, h - 5, 15.5).stroke({ width: 1.4, color: 0xffffff, alpha: 0.2 });
+    bg.roundRect(0, 0, w, h, 18).stroke({ width: 3, color: this.theme.msgEdge, alpha: 0.95 });
+    // diamanti decorativi ai lati
+    for (const dx of [18, w - 18]) {
+      bg.moveTo(dx, h / 2 - 6).lineTo(dx + 6, h / 2).lineTo(dx, h / 2 + 6).lineTo(dx - 6, h / 2).closePath()
+        .fill({ color: this.theme.gold, alpha: 0.9 });
+      bg.circle(dx - 1.5, h / 2 - 2, 1.4).fill({ color: 0xffffff, alpha: 0.6 });
+    }
     root.addChild(bg);
 
     this.msgText = makeText('', {
-      size: 25, fill: this.theme.goldLight, font: FONT.ui, weight: '800', letterSpacing: 0.4,
+      size: 25, fill: this.theme.goldLight, font: FONT.ui, weight: '800', letterSpacing: 0.8,
     });
+    try {
+      this.msgText.style.stroke = { color: darken(this.theme.msgBg, 0.72), width: 5 };
+    } catch { /* niente contorno */ }
     this.msgText.anchor.set(0.5);
     this.msgText.position.set(w / 2, h / 2);
     root.addChild(this.msgText);
@@ -874,8 +891,11 @@ export class SlotGame {
     this.app.stage.addChild(root);
 
     const g = new Graphics();
-    g.roundRect(0, 0, w, h, 14).fill({ color: 0x0a0711, alpha: 0.72 });
-    g.roundRect(0, 0, w, h, 14).stroke({ width: 1.5, color: this.theme.panelEdge, alpha: 0.6 });
+    g.roundRect(0, 3, w, h, 14).fill({ color: 0x000000, alpha: 0.35 });
+    g.roundRect(0, 0, w, h, 14).fill({ color: 0x0a0711, alpha: 0.78 });
+    g.roundRect(2, 2, w - 4, h * 0.46, 12).fill({ color: 0xffffff, alpha: 0.05 });
+    g.roundRect(0, 0, w, h, 14).stroke({ width: 2, color: this.theme.panelEdge, alpha: 0.75 });
+    g.roundRect(3.5, 3.5, w - 7, h - 7, 11).stroke({ width: 1, color: 0xffffff, alpha: 0.1 });
     root.addChild(g);
 
     const wild = this.cfg.symbols.find((s) => s.kind === 'wild');
@@ -893,22 +913,29 @@ export class SlotGame {
       const cx = cw * (i + 0.5);
       if (i > 0) {
         const sep = new Graphics();
-        sep.moveTo(cw * i, 10).lineTo(cw * i, h - 10)
-          .stroke({ width: 1, color: this.theme.panelEdge, alpha: 0.4 });
+        sep.moveTo(cw * i, 9).lineTo(cw * i, h - 9)
+          .stroke({ width: 1.2, color: this.theme.panelEdge, alpha: 0.5 });
+        // diamante al centro del separatore
+        sep.moveTo(cw * i, h / 2 - 4.5).lineTo(cw * i + 4.5, h / 2)
+          .lineTo(cw * i, h / 2 + 4.5).lineTo(cw * i - 4.5, h / 2).closePath()
+          .fill({ color: this.theme.gold, alpha: 0.9 });
+        sep.circle(cw * i - 1, h / 2 - 1.4, 1).fill({ color: 0xffffff, alpha: 0.6 });
         root.addChild(sep);
       }
       if (item.type === 'scatter') {
         // Pannello scatter con tre lampade che si accendono ad ogni simbolo
+        const capY = h >= 54 ? 17 : 14;
+        const lampY = h >= 54 ? 38 : 33;
         const t = makeText(item.free ? 'SCATTER · 3+ GRATIS' : 'SCATTER · 3+ PAGA', {
-          size: 12, fill: this.theme.goldLight, weight: '800', letterSpacing: 1.2, shadow: false,
+          size: 13, fill: this.theme.goldLight, weight: '800', letterSpacing: 1.4, shadow: false,
         });
         t.anchor.set(0.5);
-        t.position.set(cx, 17);
+        t.position.set(cx, capY);
         root.addChild(t);
-        const gap = 24;
+        const gap = 21;
         for (let k = 0; k < 3; k++) {
           const c = new Container();
-          c.position.set(cx + (k - 1) * gap, 38);
+          c.position.set(cx + (k - 1) * gap, lampY);
           const lg = new Graphics();
           c.addChild(lg);
           root.addChild(c);
@@ -917,7 +944,7 @@ export class SlotGame {
         this.#setScatterLamps(0);
       } else {
         const t = makeText(item.text, {
-          size: 16, fill: this.theme.textDim, weight: '700', letterSpacing: 1, shadow: false,
+          size: 17, fill: this.theme.text, weight: '800', letterSpacing: 1.4, shadow: true,
         });
         t.anchor.set(0.5);
         t.position.set(cx, h / 2);
@@ -934,13 +961,13 @@ export class SlotGame {
       lamp.lit = lit;
       const g = lamp.g;
       g.clear();
-      g.circle(0, 2, 9.5).fill({ color: 0x000000, alpha: 0.5 });
-      g.circle(0, 0, 9).fill({ color: lit ? 0xffe36a : 0x1b1626, alpha: 1 });
+      g.circle(0, 1.5, 8).fill({ color: 0x000000, alpha: 0.5 });
+      g.circle(0, 0, 7.5).fill({ color: lit ? 0xffe36a : 0x1b1626, alpha: 1 });
       if (lit) {
-        g.circle(0, 0, 6).fill({ color: 0xffffff, alpha: 0.5 });
-        g.circle(-2.5, -2.5, 2.2).fill({ color: 0xffffff, alpha: 0.8 });
+        g.circle(0, 0, 5).fill({ color: 0xffffff, alpha: 0.5 });
+        g.circle(-2, -2, 1.8).fill({ color: 0xffffff, alpha: 0.8 });
       }
-      g.circle(0, 0, 9).stroke({ width: 2, color: lit ? 0xfff6c8 : this.theme.panelEdge, alpha: lit ? 1 : 0.7 });
+      g.circle(0, 0, 7.5).stroke({ width: 2, color: lit ? 0xfff6c8 : this.theme.panelEdge, alpha: lit ? 1 : 0.7 });
       lamp.c.scale.set(lit ? 1.12 : 1);
     });
   }
@@ -948,6 +975,11 @@ export class SlotGame {
   #tickLights(dt) {
     if (this.linesLed) {
       this.linesLed.alpha = 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(performance.now() / 170));
+    }
+    if (this.spinGlow) {
+      const p = 0.5 + 0.5 * Math.sin(performance.now() / 480);
+      this.spinGlow.alpha = 0.55 + 0.45 * p;
+      this.spinGlow.scale.set(0.99 + 0.025 * p);
     }
     if (!this.lightsLayer || !this.chaseLights?.length) return;
     this.lightPhase += dt;
@@ -991,100 +1023,225 @@ export class SlotGame {
 
       const g = new Graphics();
       fieldBox(g, cfg.w, f.h, { fill: 0x0b0713, edge: this.theme.gold });
-      g.roundRect(0, 0, cfg.w, f.h, 14).fill({ color: 0x000000, alpha: 0.18 });
+      // rifiniture: bordo scuro, luce interna e gradiente
+      g.roundRect(0, 0, cfg.w, f.h, 14).stroke({ width: 3, color: darken(this.theme.gold, 0.6), alpha: 0.9 });
+      g.roundRect(4, 4, cfg.w - 8, f.h * 0.42, 11).fill({ color: 0xffffff, alpha: 0.06 });
+      g.roundRect(4, f.h * 0.58, cfg.w - 8, f.h * 0.38, 11).fill({ color: 0x000000, alpha: 0.22 });
       root.addChild(g);
 
+      // Etichetta dentro il riquadro, in alto: niente sovrapposizioni in wide.
       const lab = makeText(label, {
-        size: 11, fill: this.theme.goldLight, weight: '800', letterSpacing: 2.2, shadow: false,
+        size: 11, fill: this.theme.gold, weight: '900', letterSpacing: 2.4, shadow: false,
       });
-      lab.alpha = 0.85;
-      lab.anchor.set(0, 1);
-      lab.position.set(cfg.x + 2, y - 5);
-      this.app.stage.addChild(lab);
+      lab.anchor.set(0.5, 0);
+      lab.position.set(cfg.w / 2, 8);
+      root.addChild(lab);
+      const rule = new Graphics();
+      const rw = Math.min(lab.width + 26, cfg.w - 44);
+      rule.roundRect(cfg.w / 2 - rw / 2, 24, rw, 1.5, 0.75).fill({ color: this.theme.gold, alpha: 0.4 });
+      rule.moveTo(cfg.w / 2, 21.5).lineTo(cfg.w / 2 + 3, 24.75).lineTo(cfg.w / 2, 28)
+        .lineTo(cfg.w / 2 - 3, 24.75).closePath().fill({ color: this.theme.goldLight, alpha: 0.75 });
+      root.addChild(rule);
 
-      const val = makeText(text, { size, fill: this.theme.goldLight, font: FONT.ui, weight: '800' });
+      const val = makeText(text, { size, fill: this.theme.goldLight, font: FONT.ui, weight: '800', letterSpacing: 0.5 });
       val.anchor.set(0.5);
-      val.position.set(cfg.w / 2, f.h / 2 + 2);
+      val.position.set(cfg.w / 2, f.h / 2 + 11);
       root.addChild(val);
       return val;
     };
 
-    this.balanceText = makeField(f.credit, cy, 'SALDO', money(this.balance), 24);
-    this.winText = makeField(f.win ?? { x: 244, w: 190 }, wy, 'VINCITA', money(0), 24);
-    this.betText = makeField(f.bet, by, 'PUNTATA', money(this.bet), 22);
+    this.balanceText = makeField(f.credit, cy, 'SALDO', money(this.balance), 26);
+    this.winText = makeField(f.win ?? { x: 244, w: 190 }, wy, 'VINCITA', money(0), 26);
+    this.betText = makeField(f.bet, by, 'PUNTATA', money(this.bet), 24);
 
-    const step = 34;
+    const step = 38;
     this.minusButton = new Button({
-      width: step, height: step, radius: step / 2, label: '−', fontSize: 24, bevel: true, circular: true,
+      width: step, height: step, radius: step / 2, label: '−', fontSize: 26, weight: '900', letterSpacing: 0, bevel: true, circular: true,
       fill: this.theme.panel, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      textStroke: 0x000000, textStrokeWidth: 3,
       onPress: () => this.#changeBet(-1),
     });
-    this.minusButton.position.set(f.bet.x + 6, by + (f.h - step) / 2);
+    this.minusButton.position.set(f.bet.x + 7, by + (f.h - step) / 2);
     this.app.stage.addChild(this.minusButton);
 
     this.plusButton = new Button({
-      width: step, height: step, radius: step / 2, label: '+', fontSize: 23, bevel: true, circular: true,
+      width: step, height: step, radius: step / 2, label: '+', fontSize: 26, weight: '900', letterSpacing: 0, bevel: true, circular: true,
       fill: this.theme.panel, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      textStroke: 0x000000, textStrokeWidth: 3,
       onPress: () => this.#changeBet(1),
     });
-    this.plusButton.position.set(f.bet.x + f.bet.w - step - 6, by + (f.h - step) / 2);
+    this.plusButton.position.set(f.bet.x + f.bet.w - step - 7, by + (f.h - step) / 2);
     this.app.stage.addChild(this.plusButton);
   }
 
   #buildButtons() {
     const b = BOX.buttons;
+    const btnH = b.h;
 
     this.paytableButton = new Button({
-      width: b.paytable.w, height: b.h, radius: 16, label: 'PAGHE', fontSize: 22, bevel: true,
-      fill: 0x0d0a16, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      width: b.paytable.w, height: btnH, radius: 18, label: 'PAGHE', fontSize: 25, weight: '900', letterSpacing: 2,
+      bevel: true, fill: 0x150e24, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      textStroke: 0x000000, textStrokeWidth: 4,
       onPress: () => this.#openInfo(),
     });
     this.paytableButton.position.set(b.paytable.x, b.paytable.y ?? b.y);
     this.app.stage.addChild(this.paytableButton);
 
     this.autoButton = new Button({
-      width: b.auto.w, height: b.h, radius: 16, label: 'AUTO', fontSize: 22, bevel: true,
-      fill: this.theme.panel, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      width: b.auto.w, height: btnH, radius: 18, label: 'AUTO', fontSize: 25, weight: '900', letterSpacing: 2,
+      bevel: true, fill: this.theme.panel, stroke: this.theme.gold, textColor: this.theme.goldLight,
+      textStroke: 0x000000, textStrokeWidth: 4,
       onPress: () => this.#toggleAuto(),
     });
     this.autoButton.position.set(b.auto.x, b.auto.y ?? b.y);
     this.app.stage.addChild(this.autoButton);
 
+    // Icone disegnate accanto alla scritta (libretto per PAGHE, doppia freccia per AUTO).
+    const ic = this.theme.goldLight;
+    const addIcon = (btn, draw, iw) => {
+      const g = new Graphics();
+      draw(g);
+      const tw = btn.label.width;
+      const gap = 10;
+      const total = iw + gap + tw;
+      const x0 = btn._w / 2 - total / 2;
+      g.position.set(x0 + iw / 2, btn._h / 2);
+      btn.label.position.x = x0 + iw + gap + tw / 2;
+      btn.addChild(g);
+    };
+    addIcon(this.paytableButton, (g) => {
+      g.roundRect(-10.5, -11.5, 21, 25, 4).fill({ color: 0x000000, alpha: 0.45 });
+      g.roundRect(-10, -13, 20, 25, 4).fill({ color: darken(this.theme.panel, 0.25), alpha: 0.95 });
+      g.roundRect(-10, -13, 20, 25, 4).stroke({ width: 2.4, color: ic, alpha: 0.95 });
+      g.moveTo(2, -13).lineTo(10, -5).lineTo(2, -5).closePath().fill({ color: ic, alpha: 0.9 });
+      g.roundRect(-5.5, -2, 11, 2.2, 1.1).fill({ color: ic, alpha: 0.9 });
+      g.roundRect(-5.5, 2.8, 11, 2.2, 1.1).fill({ color: ic, alpha: 0.9 });
+      g.roundRect(-5.5, 7.6, 7, 2.2, 1.1).fill({ color: ic, alpha: 0.9 });
+    }, 21);
+    addIcon(this.autoButton, (g) => {
+      // ombra
+      g.moveTo(-11, -10.5).lineTo(1, -0.5).lineTo(-11, 9.5).closePath().fill({ color: 0x000000, alpha: 0.45 });
+      g.moveTo(2, -10.5).lineTo(14, -0.5).lineTo(2, 9.5).closePath().fill({ color: 0x000000, alpha: 0.45 });
+      // frecce
+      g.moveTo(-13, -12).lineTo(0, -1.5).lineTo(-13, 9).closePath().fill({ color: ic, alpha: 0.95 });
+      g.moveTo(0, -12).lineTo(13, -1.5).lineTo(0, 9).closePath().fill({ color: ic, alpha: 0.95 });
+      g.moveTo(-11.5, -9).lineTo(-4, -2.8).lineTo(-11.5, -1).closePath().fill({ color: 0xffffff, alpha: 0.35 });
+    }, 26);
+
     const st = BOX.start;
-    // Alone luminoso dietro il tasto principale
+    // Alone luminoso dietro il tasto principale, pulsante in #tickLights
+    const gcx = st.x + st.w / 2;
+    const gcy = st.y + st.h / 2;
     const glow = new Graphics();
-    glow.roundRect(st.x - 8, st.y + 4, st.w + 16, st.h + 4, 28).fill({ color: this.theme.start, alpha: 0.28 });
-    glow.roundRect(st.x - 2, st.y + 16, st.w + 4, st.h - 12, 24).fill({ color: 0x000000, alpha: 0.35 });
+    glow.pivot.set(gcx, gcy);
+    glow.position.set(gcx, gcy);
+    this.spinGlow = glow;
     this.app.stage.addChild(glow);
+
+    // Tasto largo (portrait o colonna wide): testo grande, altrimenti proporzionato.
+    const big = st.w >= 500;
+    const fs = big ? 56 : 44;
     this.spinButton = new Button({
-      width: st.w, height: st.h, radius: 22, label: 'START', sub: 'tocca per girare', fontSize: 46,
-      fill: this.theme.start, stroke: this.theme.startEdge, textColor: 0xffffff, bevel: true,
+      width: st.w, height: st.h, radius: 28, label: 'GIRA', sub: 'tocca per girare',
+      fontSize: fs, weight: '900', letterSpacing: big ? 4 : 3,
+      subSize: big ? 20 : 17, subWeight: '700', subColor: 0xf4fff0,
+      fill: this.theme.start, stroke: this.theme.startEdge, textColor: 0xffffff,
+      textStroke: darken(this.theme.start, 0.68), textStrokeWidth: 6,
+      bevel: true,
       // Mentre gira lo stesso tasto ferma i rulli subito.
       onPress: () => (this.busy || this.loopRunning ? this.#hurry() : this.requestPlay()),
     });
     this.spinButton.position.set(st.x, st.y);
-    this.spinButton.subText.style.fontSize = 19;
-    this.spinButton.subText.style.fill = 0xf4fff0;
-    this.spinButton.label.style.letterSpacing = 2;
-    // Tondo con triangolo di gioco, come il tasto spin dei casinò
-    const playMark = new Graphics();
-    const pmx = 66;
-    const pmy = st.h / 2;
-    playMark.circle(pmx, pmy, 31).fill({ color: 0xffffff, alpha: 0.16 });
-    playMark.circle(pmx, pmy, 31).stroke({ width: 3, color: 0xffffff, alpha: 0.6 });
-    playMark.moveTo(pmx - 9, pmy - 13).lineTo(pmx + 15, pmy).lineTo(pmx - 9, pmy + 13).closePath()
-      .fill({ color: 0xffffff, alpha: 0.92 });
-    this.spinButton.addChild(playMark);
+    // Testo spostato a destra per lasciare spazio al medaglione.
+    const labelX = st.w / 2 + (big ? 16 : 22);
+    this.spinButton.label.position.set(labelX, st.h / 2 - (big ? 15 : 11));
+    this.spinButton.subText.position.set(labelX, st.h / 2 + (big ? 26 : 21));
+
+    // Medaglione: cerchio con anello oro e triangolo di gioco (quadrato in STOP).
+    const makeMark = (isStop) => {
+      const c = new Container();
+      const ring = new Graphics();
+      ring.circle(0, 3, 32).fill({ color: 0x000000, alpha: 0.4 });
+      ring.circle(0, 0, 32).fill({ color: darken(this.theme.start, 0.55), alpha: 0.92 });
+      ring.circle(0, 0, 32).stroke({ width: 4, color: this.theme.gold, alpha: 1 });
+      ring.circle(0, 0, 27).stroke({ width: 1.6, color: 0xffffff, alpha: 0.3 });
+      ring.ellipse(-5, -14, 17, 7).fill({ color: 0xffffff, alpha: 0.22 });
+      ring.circle(-20, -20, 2.6).fill({ color: 0xffffff, alpha: 0.5 });
+      c.addChild(ring);
+      const m = new Graphics();
+      if (isStop) {
+        m.roundRect(-11, -9, 26, 26, 5).fill({ color: 0x000000, alpha: 0.35 });
+        m.roundRect(-13, -13, 26, 26, 5).fill({ color: 0xffffff, alpha: 0.96 });
+        m.roundRect(-13, -13, 26, 9, 5).fill({ color: 0xffffff, alpha: 0.35 });
+      } else {
+        m.moveTo(-6, -10).lineTo(18, 4).lineTo(-6, 16).closePath().fill({ color: 0x000000, alpha: 0.35 });
+        m.moveTo(-9, -14).lineTo(15, 0).lineTo(-9, 14).closePath().fill({ color: 0xffffff, alpha: 0.96 });
+        m.moveTo(-9, -14).lineTo(-2, -8.4).lineTo(-9, -4).closePath().fill({ color: 0xffffff, alpha: 0.35 });
+      }
+      c.addChild(m);
+      return c;
+    };
+    const medX = big ? 68 : 52;
+    this.playIcon = makeMark(false);
+    this.stopIcon = makeMark(true);
+    this.playIcon.position.set(medX, st.h / 2);
+    this.stopIcon.position.set(medX, st.h / 2);
+    this.stopIcon.visible = false;
+    this.spinButton.addChild(this.playIcon, this.stopIcon);
     this.app.stage.addChild(this.spinButton);
+    this._spinStop = null;
+    this.#syncSpinIcon();
+  }
+
+  /** Alone del tasto GIRA/STOP: verde mentre si gioca, rosso in pausa. */
+  #drawSpinGlow(stop) {
+    const st = BOX.start;
+    const g = this.spinGlow;
+    if (!g) return;
+    g.clear();
+    const col = stop ? 0xff5a5a : this.theme.start;
+    g.roundRect(st.x - 16, st.y - 10, st.w + 32, st.h + 30, 36).fill({ color: col, alpha: 0.3 });
+    g.roundRect(st.x - 8, st.y - 4, st.w + 16, st.h + 18, 31).fill({ color: col, alpha: 0.28 });
+    g.roundRect(st.x - 2, st.y + 16, st.w + 4, st.h - 8, 26).fill({ color: 0x000000, alpha: 0.42 });
+  }
+
+  /** Cambia icona e colori del tasto grande in base a GIRA / STOP / GRATIS. */
+  #syncSpinIcon() {
+    const btn = this.spinButton;
+    if (!btn) return;
+    const stop = btn.label.text === 'STOP';
+    if (this._spinStop === stop) return;
+    this._spinStop = stop;
+    if (this.playIcon) this.playIcon.visible = !stop;
+    if (this.stopIcon) this.stopIcon.visible = stop;
+    const th = this.theme;
+    const fill = stop ? 0xc92f3d : th.start;
+    btn.setColors({
+      fill,
+      stroke: stop ? 0xffd2c8 : th.startEdge,
+      textColor: 0xffffff,
+      textStroke: darken(fill, 0.68),
+    });
+    this.#drawSpinGlow(stop);
   }
 
   #buildFooter() {
+    const fy = BOX.footer.y + 6;
+    const line = new Graphics();
+    line.roundRect(30, fy - 0.75, STAGE.w - 60, 1.5, 0.75).fill({ color: this.theme.gold, alpha: 0.28 });
+    line.roundRect(30, fy - 0.75, 60, 1.5, 0.75).fill({ color: 0xffffff, alpha: 0.12 });
+    line.moveTo(18, fy - 4.5).lineTo(22.5, fy).lineTo(18, fy + 4.5).lineTo(13.5, fy).closePath()
+      .fill({ color: this.theme.gold, alpha: 0.85 });
+    line.moveTo(STAGE.w - 18, fy - 4.5).lineTo(STAGE.w - 13.5, fy).lineTo(STAGE.w - 18, fy + 4.5).lineTo(STAGE.w - 22.5, fy).closePath()
+      .fill({ color: this.theme.gold, alpha: 0.85 });
+    this.app.stage.addChild(line);
+
     const left = makeText('BIGBET365  ·  PROVABLY FAIR', {
-      size: 11, fill: this.theme.textDim, weight: '800', letterSpacing: 2.2, shadow: false,
+      size: 11, fill: this.theme.goldLight, weight: '800', letterSpacing: 2.6, shadow: false,
     });
     left.anchor.set(0, 0.5);
-    left.position.set(30, BOX.footer.y + 6);
-    left.alpha = 0.55;
+    left.position.set(32, fy);
+    left.alpha = 0.62;
     this.app.stage.addChild(left);
   }
 
@@ -1188,6 +1345,7 @@ export class SlotGame {
       : spinning
         ? 'tocca per fermare'
         : 'tocca per girare';
+    this.#syncSpinIcon();
 
     this.minusButton.setEnabled(!spinning && !active && this.#betIndex() > 0);
     this.plusButton.setEnabled(!spinning && !active && this.#betIndex() < this.cfg.betOptions.length - 1);
