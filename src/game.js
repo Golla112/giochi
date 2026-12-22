@@ -25,6 +25,13 @@ import { layout } from './layout.js';
 
 const short = (label) => label.replace(/\s*\([^)]*\)\s*$/, '');
 
+/** Tema grafico -> mondo, per cambiare cabinet e atmosfera a ogni slot. */
+const WORLD_BY_THEME = {
+  corona: 'corona', gelo: 'nordico', sole: 'egitto', olimpo: 'olimpo',
+  tuono: 'tuono', cosmo: 'spazio', pirata: 'pirata', show: 'show',
+  dolce: 'dolce', frutti: 'frutta', mare: 'oceano', bosco: 'giungla',
+};
+
 /** Riquadro incassato, come i display del cabinet. */
 function fieldBox(g, w, h, { fill, edge, radius = 14 }) {
   g.roundRect(0, 4, w, h, radius).fill({ color: 0x000000, alpha: 0.4 });
@@ -49,6 +56,7 @@ export class SlotGame {
     this.sessionId = session.sessionId;
     this.cfg = session.game;
     this.theme = themeOf(this.cfg.theme ?? this.cfg.id, this.cfg.id);
+    this.world = this.cfg.world ?? WORLD_BY_THEME[this.cfg.theme] ?? 'corona';
     this.bet = session.betCents;
     this.balance = session.balanceCents;
     bridge.balance(this.balance);
@@ -70,8 +78,10 @@ export class SlotGame {
   async init() {
     await this.#loadTextures();
     this.#buildBackground();
+    this.#buildAmbient();
     this.#buildHeader();
     this.#buildMachine();
+    this.#buildFloat();
     this.#buildChips();
     this.#buildMessageBar();
     this.#buildInfo();
@@ -91,6 +101,7 @@ export class SlotGame {
       this.#tickHud(dt);
       this.#tickLamps();
       this.#tickLights(dt);
+      this.#tickAmbient(dt);
       this.updateBgCoins(dt);
     };
     this.app.ticker.add(this._tick);
@@ -243,6 +254,90 @@ export class SlotGame {
     this.app.stage.addChild(overlay);
   }
 
+  /** Ambiente vivo: raggi di luce e particelle del tema dietro il cabinet. */
+  #buildAmbient() {
+    const cv = document.createElement('canvas');
+    cv.width = STAGE.w;
+    cv.height = STAGE.h;
+    const ctx = cv.getContext('2d');
+    ctx.translate(STAGE.w / 2, -80);
+    for (let i = 0; i < 9; i++) {
+      ctx.save();
+      ctx.rotate(-0.9 + i * 0.22);
+      const grd = ctx.createLinearGradient(0, 0, 0, STAGE.h);
+      grd.addColorStop(0, cssColor(this.theme.goldLight, 0.17));
+      grd.addColorStop(0.7, cssColor(this.theme.gold, 0.035));
+      grd.addColorStop(1, cssColor(this.theme.gold, 0));
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.moveTo(-18, 0);
+      ctx.lineTo(-160, STAGE.h);
+      ctx.lineTo(160, STAGE.h);
+      ctx.lineTo(18, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    this.rays = new Sprite(Texture.from(cv));
+    this.rays.anchor.set(0.5, 0);
+    this.rays.position.set(STAGE.w / 2, -20);
+    this.rays.alpha = 0.55;
+    this.rays.eventMode = 'none';
+    this.app.stage.addChild(this.rays);
+
+    this.ambient = [];
+    this.ambientClock = 0;
+    const spark = this.textures.spark ?? this.textures.coin;
+    const coin = this.textures.coin ?? spark;
+    const soft = ['nordico', 'oceano', 'spazio', 'dolce'].includes(this.world);
+    const tint = {
+      nordico: 0xe2f6ff, oceano: 0x9fe8ff, spazio: 0xd8c8ff, dolce: 0xffd6ec,
+      egitto: 0xffe6a8, corona: 0xffe6a8, tuono: 0xbfe8ff, show: 0xffe0b0,
+    }[this.world];
+    for (let i = 0; i < 28; i++) {
+      const spr = new Sprite(i % 4 === 0 ? coin : spark);
+      if (!spr.texture) continue;
+      const size = soft ? 10 + Math.random() * 26 : 11 + Math.random() * 20;
+      spr.width = size;
+      spr.height = size;
+      spr.anchor.set(0.5);
+      if (tint) spr.tint = tint;
+      spr.alpha = 0.22 + Math.random() * 0.4;
+      spr.x = Math.random() * STAGE.w;
+      spr.y = Math.random() * STAGE.h;
+      if (['spazio', 'dolce', 'show'].includes(this.world)) spr.rotation = Math.random() * Math.PI;
+      this.app.stage.addChild(spr);
+      this.ambient.push({
+        spr,
+        vy: (this.world === 'nordico' ? 18 : 8) + Math.random() * 28,
+        vx: (Math.random() - 0.5) * 16,
+        amp: 10 + Math.random() * 28,
+        phase: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 1.3,
+        base: spr.alpha,
+      });
+    }
+  }
+
+  #tickAmbient(dt) {
+    if (!this.rays) return;
+    this.ambientClock += dt;
+    const bonus = this.#bonusActive();
+    this.rays.rotation = Math.sin(this.ambientClock * 0.00016) * 0.1;
+    this.rays.alpha = (bonus ? 0.82 : 0.48) + Math.sin(this.ambientClock * 0.0013) * 0.1;
+    const s = dt / 1000;
+    const boost = bonus ? 1.7 : 1;
+    for (const p of this.ambient) {
+      p.spr.y -= p.vy * s * boost;
+      p.spr.x += (p.vx + Math.sin(this.ambientClock * 0.001 + p.phase) * p.amp) * s;
+      if (p.spr.y < -34) { p.spr.y = STAGE.h + 34; p.spr.x = Math.random() * STAGE.w; }
+      if (p.spr.x < -34) p.spr.x = STAGE.w + 34;
+      else if (p.spr.x > STAGE.w + 34) p.spr.x = -34;
+      p.spr.rotation += p.spin * s * boost;
+      p.spr.alpha = Math.min(0.85, p.base * (bonus ? 1.5 : 1) * (0.55 + 0.45 * Math.sin(this.ambientClock * 0.0015 + p.phase)));
+    }
+  }
+
   #buildHeader() {
     const title = new Sprite(this.chrome.title);
     const ratio = title.texture.width / title.texture.height;
@@ -297,27 +392,176 @@ export class SlotGame {
     frame.roundRect(7, 7, fw - 14, fh - 14, 18).stroke({ width: 1.6, color: th.goldLight, alpha: 0.55 });
     frame.roundRect(15, 15, fw - 30, fh - 30, 13).stroke({ width: 2, color: 0x000000, alpha: 0.5 });
 
-    // Tetto del tempietto con tegole e medaglione centrale
-    frame.moveTo(-9, 33).lineTo(7, 0).lineTo(fw - 7, 0).lineTo(fw + 9, 33).closePath()
-      .fill({ color: th.panelEdge, alpha: 1 });
-    frame.moveTo(7, 0).lineTo(fw - 7, 0).lineTo(fw + 9, 33).lineTo(-9, 33).closePath()
-      .stroke({ width: 4, color: th.gold, alpha: 1 });
-    frame.roundRect(4, -3, fw - 8, 10, 5).fill({ color: th.gold, alpha: 1 });
-    frame.roundRect(10, -1, fw - 20, 3, 2).fill({ color: th.goldLight, alpha: 0.9 });
-    for (let x = 26; x < fw - 20; x += 38) {
-      frame.moveTo(x, 8).lineTo(x + 8, 27).stroke({ width: 1.6, color: th.gold, alpha: 0.4 });
+    // Tetto scenico diverso per ogni mondo
+    const poly = (pts, color) => {
+      frame.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) frame.lineTo(pts[i][0], pts[i][1]);
+      frame.closePath().fill({ color, alpha: 1 });
+    };
+    const line = (pts, width, color, alpha = 1) => {
+      frame.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) frame.lineTo(pts[i][0], pts[i][1]);
+      frame.stroke({ width, color, alpha, cap: 'round', join: 'round' });
+    };
+    const starPts = (ox, oy, r1, r2, n) => {
+      const out = [];
+      for (let i = 0; i < n * 2; i++) {
+        const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 ? r2 : r1;
+        out.push([ox + Math.cos(a) * r, oy + Math.sin(a) * r]);
+      }
+      return out;
+    };
+
+    switch (this.world) {
+      case 'egitto': {
+        frame.roundRect(-8, 0, fw + 16, 28, 8).fill({ color: th.panelEdge, alpha: 1 });
+        frame.roundRect(-8, 0, fw + 16, 28, 8).stroke({ width: 4, color: th.gold, alpha: 1 });
+        frame.rect(-8, 7, fw + 16, 4).fill({ color: th.gold, alpha: 0.75 });
+        frame.rect(-8, 19, fw + 16, 3).fill({ color: th.gold, alpha: 0.45 });
+        const wingL = [[cx - 24, 14], [cx - 132, 3], [cx - 96, 15], [cx - 142, 19], [cx - 88, 27], [cx - 24, 26]];
+        const wingR = wingL.map(([x, y]) => [fw - x, y]);
+        poly(wingL, th.gold); poly(wingR, th.gold);
+        line(wingL, 1.5, th.goldLight, 0.8); line(wingR, 1.5, th.goldLight, 0.8);
+        frame.circle(cx, 14, 18).fill({ color: th.gold, alpha: 1 });
+        frame.circle(cx, 14, 12).fill({ color: th.start, alpha: 1 });
+        frame.circle(cx - 4, 10, 4).fill({ color: 0xffffff, alpha: 0.4 });
+        break;
+      }
+      case 'olimpo': {
+        const ped = [[-8, 32], [cx, -7], [fw + 8, 32]];
+        poly(ped, th.panelEdge); line(ped, 4, th.gold);
+        line([[24, 26], [cx, 2], [fw - 24, 26]], 2, th.goldLight, 0.7);
+        for (let x = 52; x <= fw - 52; x += 46) {
+          frame.moveTo(x, 18).lineTo(x, 31).stroke({ width: 3, color: th.gold, alpha: 0.55 });
+        }
+        frame.circle(cx, -2, 9).fill({ color: th.gold, alpha: 1 });
+        frame.circle(cx, -2, 5).fill({ color: th.start, alpha: 1 });
+        for (const x of [4, fw - 4]) frame.circle(x, 30, 7).fill({ color: th.gold, alpha: 1 });
+        break;
+      }
+      case 'tuono': {
+        const roof = [[-8, 32], [10, 8], [fw * 0.26, 20], [fw * 0.43, 2], [cx, -3], [fw * 0.57, 2], [fw * 0.74, 20], [fw - 10, 8], [fw + 8, 32]];
+        poly(roof, th.panelEdge); line(roof, 4, th.gold);
+        const bolt = [[cx + 32, 1], [cx - 34, 18], [cx - 4, 18], [cx - 26, 33], [cx + 36, 13], [cx + 6, 13]];
+        poly(bolt, th.goldLight); line(bolt, 2.5, th.gold);
+        frame.circle(cx - 96, 15, 4).fill({ color: th.startEdge ?? th.goldLight, alpha: 0.9 });
+        frame.circle(cx + 96, 15, 4).fill({ color: th.startEdge ?? th.goldLight, alpha: 0.9 });
+        break;
+      }
+      case 'spazio': {
+        frame.ellipse(cx, 32, fw / 2 + 10, 34).fill({ color: th.panelEdge, alpha: 1 });
+        frame.ellipse(cx, 32, fw / 2 + 10, 34).stroke({ width: 4, color: th.gold, alpha: 1 });
+        frame.rect(-8, 32, fw + 16, 10).fill({ color: th.panelEdge, alpha: 1 });
+        frame.moveTo(-8, 32).lineTo(fw + 8, 32).stroke({ width: 3, color: th.goldLight, alpha: 0.6 });
+        frame.ellipse(cx, 12, 74, 17).stroke({ width: 3.5, color: th.goldLight, alpha: 0.85 });
+        frame.circle(cx, 12, 19).fill({ color: th.start, alpha: 1 });
+        frame.circle(cx, 12, 19).stroke({ width: 3.5, color: th.gold, alpha: 1 });
+        frame.ellipse(cx - 6, 6, 8, 4).fill({ color: 0xffffff, alpha: 0.35 });
+        for (const [sx, sy, sr] of [[70, 8, 3], [126, 22, 2], [fw - 70, 8, 3], [fw - 126, 22, 2], [190, 14, 2]]) {
+          frame.circle(sx, sy, sr).fill({ color: th.goldLight, alpha: 0.9 });
+        }
+        break;
+      }
+      case 'pirata': {
+        frame.roundRect(-8, 0, fw + 16, 30, 8).fill({ color: th.panelEdge, alpha: 1 });
+        frame.roundRect(-8, 0, fw + 16, 30, 8).stroke({ width: 4, color: th.gold, alpha: 1 });
+        for (const y of [7, 15, 23]) frame.moveTo(-2, y).lineTo(fw + 2, y).stroke({ width: 1.5, color: th.gold, alpha: 0.25 });
+        frame.circle(cx, 14, 21).stroke({ width: 5, color: th.gold, alpha: 1 });
+        frame.circle(cx, 14, 7).fill({ color: th.panel, alpha: 1 });
+        frame.circle(cx, 14, 7).stroke({ width: 2, color: th.goldLight, alpha: 1 });
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          frame.moveTo(cx + Math.cos(a) * 7, 14 + Math.sin(a) * 7)
+            .lineTo(cx + Math.cos(a) * 20, 14 + Math.sin(a) * 20)
+            .stroke({ width: 3, color: th.gold, alpha: 0.95 });
+        }
+        for (const x of [30, fw - 30]) frame.circle(x, 15, 5).fill({ color: th.start, alpha: 0.95 });
+        break;
+      }
+      case 'show': {
+        frame.roundRect(-8, 0, fw + 16, 30, 12).fill({ color: th.panelEdge, alpha: 1 });
+        frame.roundRect(-8, 0, fw + 16, 30, 12).stroke({ width: 4, color: th.gold, alpha: 1 });
+        for (let i = 0; i < 10; i++) {
+          const x = 22 + i * ((fw - 44) / 9);
+          if (Math.abs(x - cx) < 44) continue;
+          frame.circle(x, 15, 9).fill({ color: i % 2 ? th.start : th.goldLight, alpha: 0.85 });
+          frame.circle(x, 15, 9).stroke({ width: 2, color: th.gold, alpha: 0.9 });
+        }
+        const star = starPts(cx, 14, 24, 10, 5);
+        poly(star, th.goldLight); line(star, 3, th.gold);
+        poly([[-6, 28], [54, 28], [30, 8]], th.start);
+        poly([[fw + 6, 28], [fw - 54, 28], [fw - 30, 8]], th.start);
+        break;
+      }
+      case 'dolce': {
+        for (let x = 6; x <= fw - 6; x += 36) {
+          frame.circle(x, 14, 19).fill({ color: Math.round(x / 36) % 2 ? th.start : th.goldLight, alpha: 0.9 });
+          frame.circle(x, 14, 19).stroke({ width: 2.5, color: th.gold, alpha: 0.9 });
+        }
+        frame.rect(-8, 14, fw + 16, 19).fill({ color: th.panelEdge, alpha: 1 });
+        frame.moveTo(-8, 32).lineTo(fw + 8, 32).stroke({ width: 3, color: th.gold, alpha: 0.9 });
+        frame.circle(cx, 12, 23).fill({ color: th.panel, alpha: 1 });
+        frame.circle(cx, 12, 23).stroke({ width: 4, color: th.gold, alpha: 1 });
+        frame.circle(cx, 12, 15).stroke({ width: 3, color: th.start, alpha: 0.95 });
+        frame.circle(cx, 12, 7).fill({ color: th.goldLight, alpha: 0.95 });
+        break;
+      }
+      case 'frutta':
+      case 'giungla': {
+        for (let x = 2; x <= fw - 2; x += 54) {
+          frame.ellipse(x, 15, 34, 19).fill({ color: th.start, alpha: 0.9 });
+          frame.ellipse(x, 15, 34, 19).stroke({ width: 2.5, color: th.gold, alpha: 0.85 });
+        }
+        frame.rect(-8, 16, fw + 16, 17).fill({ color: th.panelEdge, alpha: 1 });
+        frame.moveTo(-8, 32).lineTo(fw + 8, 32).stroke({ width: 3, color: th.gold, alpha: 0.9 });
+        frame.circle(cx - 12, 14, 14).fill({ color: th.goldLight, alpha: 1 });
+        frame.circle(cx + 12, 16, 14).fill({ color: th.gold, alpha: 1 });
+        line([[cx - 12, 2], [cx, -2], [cx + 8, 2]], 3, th.gold, 0.95);
+        break;
+      }
+      case 'oceano': {
+        for (let x = 12; x <= fw - 12; x += 52) {
+          const pts = [[x - 34, 30], [x - 22, 10], [x, 2], [x + 22, 10], [x + 34, 30]];
+          poly(pts, th.panelEdge); line(pts, 3, th.gold, 0.95);
+        }
+        frame.rect(-8, 29, fw + 16, 5).fill({ color: th.gold, alpha: 0.8 });
+        frame.circle(cx, 16, 22).fill({ color: th.start, alpha: 0.95 });
+        frame.circle(cx, 16, 22).stroke({ width: 3.5, color: th.gold, alpha: 1 });
+        for (let i = 0; i < 5; i++) {
+          const a = Math.PI + (i / 4) * Math.PI;
+          frame.moveTo(cx, 18).lineTo(cx + Math.cos(a) * 18, 18 + Math.sin(a) * 16)
+            .stroke({ width: 2.5, color: th.goldLight, alpha: 0.9 });
+        }
+        break;
+      }
+      case 'nordico': {
+        const peaks = [[-8, 32], [18, 8], [fw * 0.3, 22], [cx - 44, -2], [cx, 18], [cx + 44, -2], [fw * 0.7, 22], [fw - 18, 8], [fw + 8, 32]];
+        poly(peaks, th.panelEdge); line(peaks, 4, th.goldLight, 0.95);
+        line([[cx - 44, -2], [cx, 18], [cx + 44, -2]], 2.5, th.gold, 0.85);
+        const rune = [[cx, 0], [cx + 11, 14], [cx, 28], [cx - 11, 14]];
+        poly(rune, th.gold); line(rune, 2, th.goldLight);
+        for (const [sx, sy] of [[60, 14], [116, 22], [fw - 60, 14], [fw - 116, 22]]) {
+          frame.circle(sx, sy, 3.2).fill({ color: 0xffffff, alpha: 0.8 });
+        }
+        break;
+      }
+      default: {
+        // Corona / regale: tetto a corona con gemme
+        const crown = [[-8, 32], [0, 4], [34, 25], [80, 9], [cx - 46, 22], [cx, -2], [cx + 46, 22], [fw - 80, 9], [fw - 34, 25], [fw, 4], [fw + 8, 32]];
+        poly(crown, th.panelEdge); line(crown, 4, th.gold);
+        frame.rect(-8, 28, fw + 16, 4).fill({ color: th.gold, alpha: 0.9 });
+        frame.circle(cx, 13, 21).fill({ color: th.gold, alpha: 1 });
+        frame.circle(cx, 13, 15).fill({ color: th.panel, alpha: 1 });
+        frame.moveTo(cx, 4).lineTo(cx + 8, 13).lineTo(cx, 22).lineTo(cx - 8, 13).closePath()
+          .fill({ color: th.start, alpha: 1 });
+        for (const x of [34, fw - 34]) {
+          frame.circle(x, 18, 7).fill({ color: th.start, alpha: 1 });
+          frame.circle(x - 2, 16, 2.4).fill({ color: 0xffffff, alpha: 0.5 });
+        }
+        break;
+      }
     }
-    frame.moveTo(8, 31).lineTo(fw - 8, 31).stroke({ width: 2, color: th.goldLight, alpha: 0.5 });
-    for (const x of [4, fw - 4]) {
-      frame.circle(x, 29, 7).fill({ color: th.gold, alpha: 1 });
-      frame.circle(x - 1.5, 27.5, 2.2).fill({ color: th.goldLight, alpha: 0.9 });
-    }
-    frame.circle(cx, 9, 21).fill({ color: th.gold, alpha: 1 });
-    frame.circle(cx, 9, 15).fill({ color: th.panel, alpha: 1 });
-    frame.moveTo(cx, 0).lineTo(cx + 8, 9).lineTo(cx, 18).lineTo(cx - 8, 9).closePath()
-      .fill({ color: th.start, alpha: 1 });
-    frame.moveTo(cx, 3).lineTo(cx + 4, 9).lineTo(cx, 12).lineTo(cx - 4, 9).closePath()
-      .fill({ color: 0xffffff, alpha: 0.32 });
 
     // Basamento con targhetta dorata
     frame.roundRect(0, fh - 24, fw, 24, 12).fill({ color: th.panel, alpha: 0.98 });
@@ -369,6 +613,12 @@ export class SlotGame {
     this.teaseGlow = new Graphics();
     this.teaseGlow.visible = false;
     this.app.stage.addChild(this.teaseGlow);
+  }
+
+  #buildFloat() {
+    this.floatLayer = new Container();
+    this.floatLayer.eventMode = 'none';
+    this.app.stage.addChild(this.floatLayer);
   }
 
   #buildChips() {
@@ -523,12 +773,14 @@ export class SlotGame {
     const g = this.lightsLayer;
     g.clear();
     const th = this.theme;
+    const bonus = this.#bonusActive();
     for (let i = 0; i < this.chaseLights.length; i++) {
       const [x, y] = this.chaseLights[i];
-      const wave = 0.5 + 0.5 * Math.sin(this.lightPhase * 0.006 + i * 0.85);
+      const wave = 0.5 + 0.5 * Math.sin(this.lightPhase * (bonus ? 0.014 : 0.006) + i * 0.85);
       const on = 0.2 + 0.8 * wave * wave;
-      g.circle(x, y, 7).fill({ color: th.gold, alpha: 0.14 + on * 0.24 });
-      g.circle(x, y, 3.4).fill({ color: th.goldLight, alpha: 0.3 + on * 0.7 });
+      const odd = bonus && i % 2 === 1;
+      g.circle(x, y, bonus ? 8.5 : 7).fill({ color: odd ? th.start : th.gold, alpha: 0.14 + on * 0.26 });
+      g.circle(x, y, 3.5).fill({ color: odd ? (th.startEdge ?? 0xffffff) : th.goldLight, alpha: 0.3 + on * 0.7 });
       if (on > 0.7) g.circle(x, y, 1.5).fill({ color: 0xffffff, alpha: (on - 0.7) * 2.6 });
     }
   }
@@ -549,65 +801,50 @@ export class SlotGame {
     const cy = f.credit.y ?? f.y;
     const by = f.bet.y ?? f.y;
 
-    const creditRoot = new Container();
-    creditRoot.position.set(f.credit.x, cy);
-    this.app.stage.addChild(creditRoot);
+    const makeField = (cfg, y, label, text, size = 27) => {
+      const root = new Container();
+      root.position.set(cfg.x, y);
+      this.app.stage.addChild(root);
 
-    const cg = new Graphics();
-    fieldBox(cg, f.credit.w, f.h, { fill: this.theme.msgBg, edge: this.theme.panelEdge });
-    creditRoot.addChild(cg);
-    const creditLabel = makeText('CREDITO', {
-      size: 11, fill: this.theme.goldLight, weight: '800', letterSpacing: 2.2, shadow: false,
-    });
-    creditLabel.alpha = 0.8;
-    creditLabel.anchor.set(0, 1);
-    creditLabel.position.set(f.credit.x, cy - 5);
-    this.app.stage.addChild(creditLabel);
+      const g = new Graphics();
+      fieldBox(g, cfg.w, f.h, { fill: 0x0b0713, edge: this.theme.gold });
+      g.roundRect(0, 0, cfg.w, f.h, 14).fill({ color: 0x000000, alpha: 0.18 });
+      root.addChild(g);
 
-    this.balanceText = makeText(money(this.balance), {
-      size: 31, fill: this.theme.goldLight, font: FONT.ui, weight: '800',
-    });
-    this.balanceText.anchor.set(0.5);
-    this.balanceText.position.set(f.credit.w / 2, f.h / 2);
-    creditRoot.addChild(this.balanceText);
+      const lab = makeText(label, {
+        size: 11, fill: this.theme.goldLight, weight: '800', letterSpacing: 2.2, shadow: false,
+      });
+      lab.alpha = 0.85;
+      lab.anchor.set(0, 1);
+      lab.position.set(cfg.x + 2, y - 5);
+      this.app.stage.addChild(lab);
 
-    const betRoot = new Container();
-    betRoot.position.set(f.bet.x, by);
-    this.app.stage.addChild(betRoot);
+      const val = makeText(text, { size, fill: this.theme.goldLight, font: FONT.ui, weight: '800' });
+      val.anchor.set(0.5);
+      val.position.set(cfg.w / 2, f.h / 2 + 2);
+      root.addChild(val);
+      return val;
+    };
 
-    const bg = new Graphics();
-    fieldBox(bg, f.bet.w, f.h, { fill: this.theme.msgBg, edge: this.theme.panelEdge });
-    betRoot.addChild(bg);
-    const betLabel = makeText('PUNTATA', {
-      size: 11, fill: this.theme.goldLight, weight: '800', letterSpacing: 2.2, shadow: false,
-    });
-    betLabel.alpha = 0.8;
-    betLabel.anchor.set(0, 1);
-    betLabel.position.set(f.bet.x, by - 5);
-    this.app.stage.addChild(betLabel);
+    this.balanceText = makeField(f.credit, cy, 'SALDO', money(this.balance), 24);
+    this.winText = makeField(f.win ?? { x: 230, w: 190 }, cy, 'VINCITA', money(0), 24);
+    this.betText = makeField(f.bet, by, 'PUNTATA', money(this.bet), 23);
 
-    this.betText = makeText(money(this.bet), {
-      size: 29, fill: this.theme.goldLight, font: FONT.ui, weight: '800',
-    });
-    this.betText.anchor.set(0.5);
-    this.betText.position.set(f.bet.w / 2, f.h / 2);
-    betRoot.addChild(this.betText);
-
-    const step = 50;
+    const step = 38;
     this.minusButton = new Button({
-      width: step, height: step, radius: step / 2, label: '−', fontSize: 26, bevel: true, circular: true,
+      width: step, height: step, radius: step / 2, label: '−', fontSize: 24, bevel: true, circular: true,
       fill: this.theme.panel, stroke: this.theme.gold, textColor: this.theme.goldLight,
       onPress: () => this.#changeBet(-1),
     });
-    this.minusButton.position.set(f.bet.x + 12, by + (f.h - step) / 2);
+    this.minusButton.position.set(f.bet.x + 7, by + (f.h - step) / 2);
     this.app.stage.addChild(this.minusButton);
 
     this.plusButton = new Button({
-      width: step, height: step, radius: step / 2, label: '+', fontSize: 24, bevel: true, circular: true,
+      width: step, height: step, radius: step / 2, label: '+', fontSize: 23, bevel: true, circular: true,
       fill: this.theme.panel, stroke: this.theme.gold, textColor: this.theme.goldLight,
       onPress: () => this.#changeBet(1),
     });
-    this.plusButton.position.set(f.bet.x + f.bet.w - step - 12, by + (f.h - step) / 2);
+    this.plusButton.position.set(f.bet.x + f.bet.w - step - 7, by + (f.h - step) / 2);
     this.app.stage.addChild(this.plusButton);
   }
 
@@ -646,6 +883,15 @@ export class SlotGame {
     this.spinButton.subText.style.fontSize = 19;
     this.spinButton.subText.style.fill = 0xf4fff0;
     this.spinButton.label.style.letterSpacing = 2;
+    // Tondo con triangolo di gioco, come il tasto spin dei casinò
+    const playMark = new Graphics();
+    const pmx = 66;
+    const pmy = st.h / 2;
+    playMark.circle(pmx, pmy, 31).fill({ color: 0xffffff, alpha: 0.16 });
+    playMark.circle(pmx, pmy, 31).stroke({ width: 3, color: 0xffffff, alpha: 0.6 });
+    playMark.moveTo(pmx - 9, pmy - 13).lineTo(pmx + 15, pmy).lineTo(pmx - 9, pmy + 13).closePath()
+      .fill({ color: 0xffffff, alpha: 0.92 });
+    this.spinButton.addChild(playMark);
     this.app.stage.addChild(this.spinButton);
   }
 
@@ -734,7 +980,7 @@ export class SlotGame {
   #syncBonusUI() {
     const active = this.#bonusActive();
     this.reels?.setBonusMode(active);
-    this.spinButton.setLabel(active ? 'GRATIS' : 'START');
+    this.spinButton.setLabel(active ? 'GRATIS' : 'GIRA');
     if (this.spinButton.subText) {
       this.spinButton.subText.text = active
         ? `×${this.bonus.multiplier} · ${this.bonus.spinsRemaining} giri`
@@ -750,7 +996,7 @@ export class SlotGame {
 
     // Durante il giro il tasto grande diventa STOP: resta sempre premibile.
     this.spinButton.setEnabled(true);
-    this.spinButton.setLabel(spinning ? 'STOP' : 'START');
+    this.spinButton.setLabel(spinning ? 'STOP' : 'GIRA');
     this.spinButton.subText.text = active
       ? `×${this.bonus.multiplier} · ${this.bonus.spinsRemaining} giri`
       : spinning
@@ -958,8 +1204,10 @@ export class SlotGame {
     if (result.scatterCount > 0) {
       audio.play('scatter');
       this.reels.flashBorder(0xffe9a8, 900 + result.scatterCount * 180);
-      if (!this.hurryUp) await this.#wait(result.scatterCount >= 3 ? 420 : 220);
+      if (result.scatterCount >= 3) this.#scatterCelebrate(result.grid);
+      if (!this.hurryUp) await this.#wait(result.scatterCount >= 3 ? 520 : 220);
     }
+    if (this.winText) this.winText.text = money(0);
 
     this.bet = result.betCents;
     this.#updateBet();
@@ -996,7 +1244,9 @@ export class SlotGame {
         this.reels.focusedLine = i;
         this.reels.drawLines(result.wins);
         this.#focusChips(result.wins[i].line);
-        await this.#wait(260);
+        this.#floatLine(result.wins[i]);
+        this.message(`LINEA ${result.wins[i].line} PAGA ${money(result.wins[i].winCents)}`, 'win');
+        await this.#wait(this.hurryUp ? 60 : 300);
       }
       this.reels.focusedLine = -1;
       this.reels.drawLines(result.wins);
@@ -1011,6 +1261,7 @@ export class SlotGame {
       this.particles.burst(center.x, center.y, { count: 16, kind: 'spark', spread: 1.6 });
       // scossa dello schermo sulle vincite grosse
       if (result.winCents >= this.bet * 20) { this.#shake(520); this.#flash(); }
+      this.#floatTotal(result.winCents);
 
       const big = result.winCents >= this.bet * 20;
       audio.play(big ? 'bigwin' : 'win');
@@ -1028,6 +1279,7 @@ export class SlotGame {
       audio.play('coin');
     } else {
       this.reels.clearHighlight();
+      if (this.winText) this.winText.text = money(0);
       this.message(this.#bonusActive()
         ? `FREE SPINS ×${this.bonus.multiplier} — ${this.bonus.spinsRemaining} giri`
         : 'Nessuna vincita');
@@ -1055,6 +1307,67 @@ export class SlotGame {
     }
   }
 
+  /** Etichetta animata della linea vincente sopra i rulli. */
+  #floatLine(win) {
+    const t = makeText(`LINEA ${win.line}  PAGA ${money(win.winCents)}`, {
+      size: 30, fill: 0xfff6cc, weight: '900', shadow: false,
+    });
+    t.anchor.set(0.5);
+    t.position.set(STAGE.w / 2, 552);
+    try { t.style.stroke = { color: this.theme.ink, width: 7 }; } catch {}
+    t.scale.set(0.55);
+    t.alpha = 0.25;
+    this.floatLayer.addChild(t);
+    this.tweens.to(t.scale, { x: 1.02, y: 1.02 }, { duration: 180, easing: ease.outBack });
+    this.tweens.to(t, { alpha: 1 }, { duration: 110 });
+    setTimeout(() => {
+      if (this.dead) return;
+      this.tweens.to(t, { alpha: 0, y: 536 }, {
+        duration: 220, onComplete: () => { try { t.destroy(); } catch {} },
+      });
+    }, 560);
+  }
+
+  /** Vincita totale che esplode al centro dei rulli. */
+  #floatTotal(cents) {
+    if (!(cents > 0)) return;
+    const t = makeText(`+ ${money(cents)}`, {
+      size: 72, fill: this.theme.goldLight, font: FONT.display, weight: '700', shadow: false,
+    });
+    t.anchor.set(0.5);
+    t.position.set(STAGE.w / 2, 336);
+    try { t.style.stroke = { color: this.theme.ink, width: 10 }; } catch {}
+    t.scale.set(0.3);
+    t.alpha = 0;
+    this.floatLayer.addChild(t);
+    this.tweens.to(t.scale, { x: 1, y: 1 }, { duration: 420, easing: ease.outBack });
+    this.tweens.to(t, { alpha: 1 }, { duration: 180 });
+    setTimeout(() => {
+      if (this.dead) return;
+      this.tweens.to(t.scale, { x: 1.22, y: 1.22 }, { duration: 260, easing: ease.outCubic });
+      this.tweens.to(t, { alpha: 0 }, {
+        duration: 300, onComplete: () => { try { t.destroy(); } catch {} },
+      });
+    }, 1100);
+  }
+
+  /** Scatter: esplosione di scintille e monete su ogni simbolo Bonus. */
+  #scatterCelebrate(grid) {
+    if (!grid) return;
+    const kinds = new Map((this.cfg.symbols ?? []).map((s) => [s.id, s.kind]));
+    for (let r = 0; r < grid.length; r++) {
+      for (let row = 0; row < grid[r].length; row++) {
+        if (kinds.get(grid[r][row]) !== 'scatter') continue;
+        const c = this.reels.cellCenter(r, row);
+        this.particles.burst(c.x, c.y, { count: 16, kind: 'spark', spread: 1.5 });
+        this.particles.burst(c.x, c.y, { count: 9, kind: 'coin', spread: 1.3 });
+      }
+    }
+    this.#shake(320);
+    this.#flash();
+    this.bgPulse();
+  }
+
   /** Conta la vincita nella barra messaggi. */
   #countUp(cents) {
     const start = performance.now();
@@ -1064,6 +1377,7 @@ export class SlotGame {
         if (this.dead) return resolve();
         const p = Math.min(1, (performance.now() - start) / ms);
         const v = Math.round(cents * (1 - (1 - p) ** 3));
+        if (this.winText) this.winText.text = money(v);
         this.message(`VINCITA ${money(v)}`, 'win');
         if (p < 1) setTimeout(step, 16);
         else resolve();

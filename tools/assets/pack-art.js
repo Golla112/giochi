@@ -99,26 +99,105 @@ export function symbolSvg(palette, icon) {
   const p = palette;
   return `
     <defs>
-      <linearGradient id="plq" x1="0" y1="0" x2="0.3" y2="1">
+      <radialGradient id="plq" cx="0.34" cy="0.2" r="1">
         <stop offset="0" stop-color="${p.mid}"/><stop offset="0.55" stop-color="${p.deep}"/>
         <stop offset="1" stop-color="${p.ink}"/>
-      </linearGradient>
+      </radialGradient>
       <linearGradient id="rimG" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="${p.rim}"/><stop offset="0.5" stop-color="${p.aura}"/>
         <stop offset="1" stop-color="${p.light}"/>
       </linearGradient>
-      <linearGradient id="ic" x1="0" y1="0" x2="0.2" y2="1">
-        <stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="${p.light}"/>
-        <stop offset="1" stop-color="${p.aura}"/>
+      <linearGradient id="ic" x1="0" y1="0" x2="0.25" y2="1">
+        <stop offset="0" stop-color="#ffffff"/><stop offset="0.28" stop-color="${p.rim}"/>
+        <stop offset="0.62" stop-color="${p.light}"/><stop offset="1" stop-color="${p.aura}"/>
       </linearGradient>
+      <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="${p.light}" stop-opacity="0.4"/>
+        <stop offset="1" stop-color="${p.light}" stop-opacity="0"/>
+      </radialGradient>
+      <filter id="ds" x="-30%" y="-30%" width="170%" height="180%">
+        <feDropShadow dx="0" dy="7" stdDeviation="4" flood-color="#000000" flood-opacity="0.6"/>
+      </filter>
     </defs>
+    <ellipse cx="128" cy="232" rx="92" ry="14" fill="#000000" opacity="0.4"/>
     <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#plq)"/>
+    <rect x="8" y="8" width="240" height="240" rx="48" fill="none" stroke="${p.ink}" stroke-width="10" opacity="0.7"/>
     <rect x="8" y="8" width="240" height="240" rx="48" fill="none" stroke="url(#rimG)" stroke-width="6"/>
-    <rect x="8" y="8" width="240" height="112" rx="48" fill="#ffffff" opacity="0.12"/>
-    <rect x="8" y="136" width="240" height="112" rx="48" fill="#000000" opacity="0.22"/>
-    <rect x="24" y="24" width="208" height="208" rx="36" fill="none" stroke="${p.ink}" stroke-width="3" opacity="0.55"/>
-    <circle cx="128" cy="128" r="62" fill="url(#ic)" opacity="0.08"/>
-    <ellipse cx="96" cy="80" rx="46" ry="26" fill="#ffffff" opacity="0.16"/>
-    <ellipse cx="128" cy="200" rx="70" ry="14" fill="#000000" opacity="0.35"/>
-    ${iconWrap(ICONS[icon] ?? '', p.ink)}`;
+    <rect x="4" y="4" width="248" height="116" rx="50" fill="#ffffff" opacity="0.13"/>
+    <rect x="8" y="140" width="240" height="108" rx="48" fill="#000000" opacity="0.24"/>
+    <rect x="22" y="22" width="212" height="212" rx="38" fill="none" stroke="${p.ink}" stroke-width="3" opacity="0.6"/>
+    <rect x="26" y="26" width="204" height="204" rx="34" fill="none" stroke="#ffffff" stroke-width="1.4" opacity="0.18"/>
+    <circle cx="128" cy="128" r="92" fill="url(#halo)"/>
+    <ellipse cx="96" cy="74" rx="56" ry="26" fill="#ffffff" opacity="0.13" transform="rotate(-14 96 74)"/>
+    <g filter="url(#ds)">${iconWrap(ICONS[icon] ?? '', p.ink)}</g>
+    <ellipse cx="96" cy="88" rx="30" ry="12" fill="#ffffff" opacity="0.25" transform="rotate(-22 96 88)"/>`;
+}
+
+/**
+ * Simbolo "dipinto": lettera o badge Wild/Bonus in stile smalto 3D,
+ * con gradiente metallico, contorno spesso, riflesso e ombra.
+ */
+export function paintedTextSvg(palette, { text, mode = 'letter' } = {}) {
+  const p = palette;
+  const ink = p.ink;
+  const font = 'Arial Black, Impact, sans-serif';
+
+  if (mode === 'letter') {
+    const two = text.length > 1;
+    const size = two ? 150 : 198;
+    const y = two ? 184 : 188;
+    const common = `x="128" y="${y}" text-anchor="middle" font-family="${font}" font-weight="900" font-size="${size}"`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+      <defs>
+        <linearGradient id="lg" x1="0" y1="0" x2="0.12" y2="1">
+          <stop offset="0" stop-color="#ffffff"/>
+          <stop offset="0.22" stop-color="${p.rim}"/>
+          <stop offset="0.52" stop-color="${p.light}"/>
+          <stop offset="0.8" stop-color="${p.aura}"/>
+          <stop offset="1" stop-color="${p.deep}"/>
+        </linearGradient>
+      </defs>
+      <ellipse cx="128" cy="224" rx="86" ry="12" fill="#000000" opacity="0.42"/>
+      <g transform="translate(0,8)" opacity="0.5">
+        <text ${common} fill="${ink}" stroke="${ink}" stroke-width="30" stroke-linejoin="round">${text}</text>
+      </g>
+      <text ${common} fill="${p.deep}" stroke="${ink}" stroke-width="24" stroke-linejoin="round">${text}</text>
+      <text ${common} fill="url(#lg)" stroke="${p.rim}" stroke-width="3" stroke-linejoin="round">${text}</text>
+      <ellipse cx="92" cy="114" rx="38" ry="11" fill="#ffffff" opacity="0.24" transform="rotate(-16 92 114)"/>
+    </svg>`;
+  }
+
+  const pts = [];
+  const spikes = 16;
+  for (let i = 0; i < spikes * 2; i++) {
+    const ang = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+    const r = i % 2 === 0 ? 120 : 100;
+    pts.push(`${Math.round(128 + Math.cos(ang) * r)},${Math.round(128 + Math.sin(ang) * r)}`);
+  }
+  const label = String(text).toUpperCase();
+  const fs = label.length > 6 ? 38 : label.length > 4 ? 44 : 50;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+    <defs>
+      <linearGradient id="lg" x1="0" y1="0" x2="0.2" y2="1">
+        <stop offset="0" stop-color="#ffffff"/><stop offset="0.25" stop-color="${p.rim}"/>
+        <stop offset="0.55" stop-color="${p.light}"/><stop offset="0.82" stop-color="${p.aura}"/>
+        <stop offset="1" stop-color="${p.deep}"/>
+      </linearGradient>
+      <radialGradient id="inner" cx="0.4" cy="0.28" r="1">
+        <stop offset="0" stop-color="${p.mid}"/><stop offset="0.6" stop-color="${p.deep}"/>
+        <stop offset="1" stop-color="${p.ink}"/>
+      </radialGradient>
+    </defs>
+    <ellipse cx="128" cy="232" rx="92" ry="13" fill="#000000" opacity="0.45"/>
+    <polygon points="${pts.join(' ')}" fill="${ink}" opacity="0.75" transform="translate(0,7) scale(0.98) translate(2 2)"/>
+    <polygon points="${pts.join(' ')}" fill="url(#lg)" stroke="${ink}" stroke-width="9" stroke-linejoin="round"/>
+    <circle cx="128" cy="128" r="78" fill="${ink}" opacity="0.55"/>
+    <circle cx="128" cy="128" r="74" fill="url(#inner)" stroke="${p.rim}" stroke-width="4"/>
+    <circle cx="128" cy="128" r="64" fill="none" stroke="${p.light}" stroke-width="2.5" opacity="0.8"/>
+    <ellipse cx="110" cy="88" rx="42" ry="18" fill="#ffffff" opacity="0.15" transform="rotate(-18 110 88)"/>
+    <text x="128" y="${Math.round(128 + fs * 0.34)}" text-anchor="middle" font-family="${font}" font-weight="900" font-size="${fs}"
+      textLength="132" lengthAdjust="spacingAndGlyphs" fill="${ink}" stroke="${ink}" stroke-width="13" stroke-linejoin="round">${label}</text>
+    <text x="128" y="${Math.round(128 + fs * 0.34)}" text-anchor="middle" font-family="${font}" font-weight="900" font-size="${fs}"
+      textLength="132" lengthAdjust="spacingAndGlyphs" fill="url(#lg)" stroke="${p.rim}" stroke-width="2">${label}</text>
+  </svg>`;
 }

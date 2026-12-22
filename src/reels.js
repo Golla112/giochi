@@ -271,6 +271,12 @@ export class Reels extends Container {
 
   /** Attiva gli aloni pulsanti su Wild e Scatter presenti nella griglia. */
   showSpecials(grid, symbols = []) {
+    for (const s of this.specials) {
+      if (s.sprite && !s.sprite.destroyed) {
+        s.sprite.rotation = 0;
+        s.sprite.scale.set(paramScale(this.size, s.sprite.texture.width));
+      }
+    }
     this.specials = [];
     if (!grid) return;
     const kinds = new Map(symbols.map((s) => [s.id, s.kind]));
@@ -278,7 +284,9 @@ export class Reels extends Container {
       for (let row = 0; row < GRID.rows; row++) {
         const kind = kinds.get(grid[r]?.[row]);
         if (kind === 'scatter' || kind === 'wild') {
-          this.specials.push({ r, row, kind });
+          const reel = this.reels[r];
+          const sprite = reel?.sprites[(this.stops[r] ?? 0) + row];
+          this.specials.push({ r, row, kind, sprite });
         }
       }
     }
@@ -336,6 +344,18 @@ export class Reels extends Container {
         fg.circle(cx + ox * (size / 2 - 6), cy + oy * (size / 2 - 6), sp * 0.55)
           .fill({ color: 0xffffff, alpha: 0.35 + 0.5 * pulse });
       }
+      // Il simbolo Wild ondeggia, lo Scatter vibra appena
+      if (s.sprite && !s.sprite.destroyed) {
+        const base = paramScale(this.size, s.sprite.texture.width);
+        const key = `${s.r}:${s.row}`;
+        if (s.kind === 'wild') {
+          if (!this.pops.has(key)) s.sprite.scale.set(base * (1 + 0.07 * pulse));
+          s.sprite.rotation = Math.sin(t * 3.2 + s.r * 0.7) * 0.05;
+        } else {
+          if (!this.pops.has(key)) s.sprite.scale.set(base * (1 + 0.035 * pulse));
+          s.sprite.rotation = Math.sin(t * 2.6 + s.row) * 0.03;
+        }
+      }
     }
 
     // Rimbalzo dei simboli vincenti
@@ -372,7 +392,12 @@ export class Reels extends Container {
         .stroke({ width: 6 + 3 * pulse, color: col, alpha: 0.35 + 0.35 * pulse });
       rg.roundRect(2, 2, this.width3 - 4, this.height3 - 4, 15)
         .stroke({ width: 2, color: this.theme.gold, alpha: 0.5 + 0.3 * pulse });
+      rg.roundRect(4, 4, this.width3 - 8, this.height3 - 8, 14)
+        .stroke({ width: 1.5 + pulse, color: this.theme.start, alpha: 0.25 + 0.35 * pulse });
     }
+
+    // Linee vincenti animate (scia luminosa in movimento)
+    this.#renderLines(now);
   }
 
   #advance(r, value, now) {
@@ -422,12 +447,14 @@ export class Reels extends Container {
 
   clearHighlight() {
     this.pops.clear();
+    this.currentWins = null;
     for (const reel of this.reels) {
       // ripristina solo la finestra visibile: 15 sprite, non 940
       for (let i = 0; i < GRID.rows; i++) {
         const sprite = reel.sprites[(reel.visibleOffset ?? 0) + i];
         if (!sprite) continue;
         sprite.alpha = 1;
+        sprite.rotation = 0;
         sprite.scale.set(this.size / sprite.texture.width);
       }
     }
@@ -437,9 +464,16 @@ export class Reels extends Container {
 
   /** Disegna le linee vincenti sopra i rulli. */
   drawLines(wins) {
+    this.currentWins = wins ?? null;
+    this.#renderLines(performance.now());
+  }
+
+  #renderLines(now) {
     const g = this.linesLayer;
     g.clear();
+    const wins = this.currentWins;
     if (!wins?.length) return;
+    const t = now / 1000;
 
     wins.forEach((win, index) => {
       const active = this.focusedLine === -1 || this.focusedLine === index;
@@ -447,31 +481,54 @@ export class Reels extends Container {
         x: p.reel * this.cell + this.cell / 2,
         y: p.row * this.cellH + this.cellH / 2,
       }));
+      const pulse = 0.5 + 0.5 * Math.sin(t * 5 + index * 0.9);
 
-      // alone luminosa sotto la linea
+      const trace = () => {
+        g.moveTo(points[0].x, points[0].y);
+        for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, points[i].y);
+      };
+
+      // alone luminoso sotto la linea
       if (active) {
-        g.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, points[i].y);
-        g.stroke({ width: 16, color: this.theme.goldLight, alpha: 0.18, cap: 'round', join: 'round' });
-        g.moveTo(points[0].x, points[0].y);
-        for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, points[i].y);
-        g.stroke({ width: 10, color: this.theme.gold, alpha: 0.35, cap: 'round', join: 'round' });
+        trace();
+        g.stroke({ width: 18 + 4 * pulse, color: this.theme.goldLight, alpha: 0.16 + 0.08 * pulse, cap: 'round', join: 'round' });
+        trace();
+        g.stroke({ width: 11, color: this.theme.gold, alpha: 0.3 + 0.12 * pulse, cap: 'round', join: 'round' });
       }
 
-      g.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i++) g.lineTo(points[i].x, points[i].y);
+      trace();
       g.stroke({
-        width: active ? 6 : 3,
+        width: active ? 5.5 + pulse * 1.5 : 3,
         color: this.theme.goldLight,
-        alpha: active ? 0.95 : 0.25,
+        alpha: active ? 0.85 + 0.15 * pulse : 0.22,
         cap: 'round',
         join: 'round',
       });
 
-      if (active) {
-        const first = points[0];
-        g.circle(first.x, first.y, 6).fill({ color: 0xffffff, alpha: 0.85 });
-        g.circle(first.x, first.y, 11).stroke({ width: 2, color: this.theme.goldLight, alpha: 0.5 });
+      if (!active) return;
+
+      // Anelli pulsanti sulle celle vincenti
+      for (const p of points) {
+        const rr = 16 + 5 * pulse;
+        g.circle(p.x, p.y, rr).stroke({ width: 2.5, color: this.theme.goldLight, alpha: 0.3 + 0.35 * pulse });
+        g.circle(p.x, p.y, rr + 6).stroke({ width: 1.2, color: 0xffffff, alpha: 0.15 + 0.2 * pulse });
+      }
+
+      // Scia di luce che percorre la linea (due punti sfalsati)
+      if (points.length > 1) {
+        for (const offset of [0, 0.5]) {
+          const total = points.length - 1;
+          const travel = ((now / 820 + index * 0.37 + offset) % 1) * total;
+          const seg = Math.min(total - 1, Math.floor(travel));
+          const f = travel - seg;
+          const a = points[seg];
+          const b = points[seg + 1];
+          const bx = a.x + (b.x - a.x) * f;
+          const by = a.y + (b.y - a.y) * f;
+          g.circle(bx, by, 18).fill({ color: this.theme.goldLight, alpha: 0.16 });
+          g.circle(bx, by, 9).fill({ color: this.theme.gold, alpha: 0.5 });
+          g.circle(bx, by, 4.5).fill({ color: 0xffffff, alpha: 0.95 });
+        }
       }
     });
   }

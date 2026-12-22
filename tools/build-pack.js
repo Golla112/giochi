@@ -24,7 +24,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 
 import { TILE, center, frameSvg, goldText, particleTile, sticker, textPng } from './assets/lib.js';
-import { iconArt, symbolSvg } from './assets/pack-art.js';
+import { iconArt, paintedTextSvg, symbolSvg } from './assets/pack-art.js';
 import { createMath } from '../server/games/math.js';
 import { computeRTP } from '../server/games/rtp.js';
 import { LINE_SETS } from '../server/games/linesets.js';
@@ -440,8 +440,12 @@ async function buildAtlas(game) {
   const order = [...game.symbols, 'spark', 'coin', 'glow'];
   const letters = lettersFor(game.palette);
   const textSymbols = {
-    wild: { text: game.wildText, font: 'Arial Black', size: 118, color: game.palette.rim, outlineColor: game.palette.ink, gloss: 1 },
-    scatter: { text: game.bonusText, font: 'Arial Black', size: 92, color: game.palette.light, outlineColor: game.palette.ink, gloss: 0.7 },
+    wild: { text: game.wildText, mode: 'badge' },
+    scatter: { text: game.bonusText, mode: 'badge' },
+  };
+  const painted = async (svg, fill = 0.96) => {
+    const big = await sharp(Buffer.from(svg)).png().toBuffer();
+    return center(big, TILE, fill);
   };
 
   const composites = [];
@@ -454,15 +458,10 @@ async function buildAtlas(game) {
     if (key === 'spark' || key === 'coin' || key === 'glow') {
       tile = await particleTile(key);
     } else if (textSymbols[key]) {
-      const spec = textSymbols[key];
-      const raw = await textPng(spec.text, { font: spec.font, size: spec.size });
-      tile = await center(await sticker(raw, spec.color, {
-        height: 142, outline: 10, outlineColor: spec.outlineColor, gloss: spec.gloss,
-      }), TILE, 0.84);
+      tile = await painted(paintedTextSvg(game.palette, textSymbols[key]), 0.98);
     } else if (letters[key]) {
-      const { text, color } = letters[key];
-      const raw = await textPng(text, { size: 340 });
-      tile = await center(await sticker(raw, color, { height: key === 'ten' ? 138 : 200 }), TILE, 0.95);
+      const { text } = letters[key];
+      tile = await painted(paintedTextSvg(game.palette, { text, mode: 'letter' }), 0.98);
     } else {
       const icons = game.icons;
       const icon = key === 'p1' ? icons[0] : key === 'p2' ? icons[1] : key === 'p3' ? icons[2]
@@ -894,6 +893,33 @@ async function titleImage(name, world, palette, styleIndex) {
 }
 
 // ── main ───────────────────────────────────────────────────────────────────
+if (process.argv.includes('--symbols')) {
+  const existing = JSON.parse(fs.readFileSync(CATALOG_FILE, 'utf8'));
+  const byId = new Map(existing.map((d) => [d.id, d]));
+  console.log('rigenero i simboli dipinti...');
+  let made = 0;
+  for (const entry of entries) {
+    const def = byId.get(slug(entry.name));
+    if (!def) continue;
+    const palette = paletteOf(entry.world, entry.styleIndex, entry.index);
+    const icons = iconsOf(entry.world, entry.styleIndex);
+    const atlas = await buildAtlas({
+      symbols: SYMBOLS,
+      palette,
+      icons,
+      wildText: entry.world.wildText,
+      bonusText: entry.world.bonusText,
+    });
+    const dir = path.join(OUT, def.id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'symbols.png'), atlas.png);
+    fs.writeFileSync(path.join(dir, 'symbols.json'), atlas.json);
+    made++;
+  }
+  console.log(`simboli rigenerati per ${made} slot`);
+  process.exit(0);
+}
+
 const defs = [];
 
 console.log(`taro ${entries.length} giochi a RTP ${(TARGET_RTP * 100).toFixed(2)}%...`);
