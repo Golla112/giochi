@@ -19,7 +19,7 @@ import { CASINO_GAMES, isCasino } from '../casino/index.js';
 const BET_OPTIONS = [20, 40, 100, 200, 500, 1000];
 
 /** Target RTP di tutto il catalogo: si centra col tuner, non a mano. */
-export const TARGET_RTP = 0.6;
+export const TARGET_RTP = 0.82;
 
 const NILO = {
   id: 'nilo',

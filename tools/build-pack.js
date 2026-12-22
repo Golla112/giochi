@@ -36,7 +36,7 @@ const STAGE = { w: 720, h: 1400 };
 const FRAME = { w: 696, h: 456, border: 18 };
 const COLS = 6;
 
-const TARGET_RTP = 0.6;
+const TARGET_RTP = 0.82;
 const BET_OPTIONS = [20, 40, 100, 200, 500, 1000];
 const BADGES = ['PROMO', 'NOVITÀ', 'ESCLUSIVA', 'TOP'];
 

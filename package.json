@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Slot HTML5 5x3 multi-gioco (Nilo d'Oro, Frutti Caldi, L'Aspide di Cleopatra): RTP 60% verificato, RNG provably fair, stato server-side",
+  "description": "Slot HTML5 5x3 multi-gioco (Nilo d'Oro, Frutti Caldi, L'Aspide di Cleopatra): RTP 82% verificato, RNG provably fair, stato server-side",
   "scripts": {
     "dev": "node scripts/dev.js",
     "dev:server": "node --env-file-if-exists=.env server/index.js",
