@@ -914,6 +914,7 @@ export class SlotGame {
   #buildFields() {
     const f = BOX.fields;
     const cy = f.credit.y ?? f.y;
+    const wy = f.win?.y ?? cy;
     const by = f.bet.y ?? f.y;
 
     const makeField = (cfg, y, label, text, size = 27) => {
@@ -942,7 +943,7 @@ export class SlotGame {
     };
 
     this.balanceText = makeField(f.credit, cy, 'SALDO', money(this.balance), 24);
-    this.winText = makeField(f.win ?? { x: 244, w: 190 }, cy, 'VINCITA', money(0), 24);
+    this.winText = makeField(f.win ?? { x: 244, w: 190 }, wy, 'VINCITA', money(0), 24);
     this.betText = makeField(f.bet, by, 'PUNTATA', money(this.bet), 22);
 
     const step = 34;

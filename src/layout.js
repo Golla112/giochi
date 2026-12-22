@@ -49,8 +49,9 @@ function resetPortrait() {
     fields: {
       y: 824,
       h: 76,
-      credit: { x: 30, w: 315 },
-      bet: { x: 355, w: 335 },
+      credit: { x: 30, w: 190 },
+      win: { x: 244, w: 190 },
+      bet: { x: 458, w: 232 },
     },
     buttons: {
       y: 920,
@@ -128,10 +129,11 @@ function applySlotWide() {
     msg: { x: Math.round(cx - msgW / 2), y: 736, w: msgW, h: 62 },
     info: { x: Math.round(cx - msgW / 2), y: 804, w: msgW, h: 46 },
     fields: {
-      y: 118,
-      h: 74,
-      credit: { x: colX, y: 126, w: colW },
-      bet: { x: colX, y: 220, w: colW },
+      y: 100,
+      h: 64,
+      credit: { x: colX, y: 100, w: colW },
+      win: { x: colX, y: 176, w: colW },
+      bet: { x: colX, y: 252, w: colW },
     },
     buttons: {
       y: 326,
