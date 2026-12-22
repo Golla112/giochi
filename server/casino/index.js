@@ -271,7 +271,7 @@ export class CasinoService {
         for (const b of state.bets) { b.result = 'lose'; b.winCents = 0; }
         state.totalWinCents = 0;
       }
-      state.totalWinCents = await this.#capWin(sessionId, state.totalWinCents);
+      state.totalWinCents = await this.#capWin(sessionId, state);
       const balanceCents = await this.store.casinoCredit(sessionId, state.totalWinCents);
       this.rounds.delete(sessionId);
       return { round: state, balanceCents };
@@ -289,14 +289,14 @@ export class CasinoService {
         for (const b of state.bets) { b.result = 'lose'; b.winCents = 0; }
         state.totalWinCents = 0;
       }
-      state.totalWinCents = await this.#capWin(sessionId, state.totalWinCents);
+      state.totalWinCents = await this.#capWin(sessionId, state);
       const balanceCents = await this.store.casinoCredit(sessionId, state.totalWinCents);
       this.rounds.delete(sessionId);
       return { round: state, balanceCents };
     }
 
     if (state.phase === 'settled') {
-      state.totalWinCents = await this.#capWin(sessionId, state.totalWinCents);
+      state.totalWinCents = await this.#capWin(sessionId, state);
       const balanceCents = await this.store.casinoCredit(sessionId, state.totalWinCents);
       this.rounds.delete(sessionId);
       return { round: this.#view(state), balanceCents };
@@ -307,12 +307,62 @@ export class CasinoService {
     return { round: this.#view(state), balanceCents: fresh.player.balanceCents };
   }
 
-  async #capWin(sessionId, winCents) {
-    if (winCents <= 0) return winCents;
+  /** Tetto alle vincite dei giochi da tavolo.
+   *  Nei tavoli `winCents` comprende la puntata restituita: il tetto deve
+   *  limitare solo il profitto netto della mano, non la restituzione della
+   *  puntata (una vincita 1:1 da 1 € paga 2 €). Il profitto recuperabile e'
+   *  al massimo quello delle perdite gia' accumulate dal giocatore prima di
+   *  questa mano: il banco non va mai in perdita (al massimo torna in pari). */
+  async #capWin(sessionId, state) {
+    const winCents = state.totalWinCents ?? 0;
+    if (winCents <= 0) return 0;
+    const stakeCents = state.totalStakeCents ?? 0;
     const { player } = await this.store.load(sessionId);
-    const netLoss = (player.totalBetCents ?? 0) - (player.totalWinCents ?? 0);
-    const maxWinCents = netLoss > 0 ? Math.floor(netLoss * config.slotMaxWinRatio) : 0;
-    return Math.min(winCents, maxWinCents);
+    // totalBetCents include gia' le puntate di questa mano (addebitate a inizio round).
+    const priorBet = (player.totalBetCents ?? 0) - stakeCents;
+    const priorLoss = Math.max(0, priorBet - (player.totalWinCents ?? 0));
+    const profit = Math.max(0, winCents - stakeCents);
+    if (profit <= priorLoss) return winCents;
+    const capped = stakeCents + priorLoss;
+    this.#trimWinFields(state, winCents - capped);
+    if (state.game === 'setteemezzo') state.winCents = capped;
+    return capped;
+  }
+
+  /** Riduce le vincite mostrate (mani, puntate, assicurazione) dell'eccedenza
+   *  tagliata dal tetto, togliendo prima il profitto oltre la puntata. */
+  #trimWinFields(state, excess) {
+    const items = [];
+    if (Array.isArray(state.hands)) {
+      for (const h of state.hands) {
+        if ((h.winCents ?? 0) > 0) {
+          items.push({ get: () => h.winCents, set: (v) => { h.winCents = v; }, stake: h.betCents ?? 0 });
+        }
+      }
+      if (state.insurance && state.insuranceWinCents > 0) {
+        items.push({ get: () => state.insuranceWinCents, set: (v) => { state.insuranceWinCents = v; }, stake: state.insurance ?? 0 });
+      }
+    }
+    if (Array.isArray(state.bets)) {
+      for (const b of state.bets) {
+        if ((b.winCents ?? 0) > 0) {
+          items.push({ get: () => b.winCents, set: (v) => { b.winCents = v; }, stake: b.stakeCents ?? 0 });
+        }
+      }
+    }
+    let left = excess;
+    // Prima taglia il profitto oltre la puntata; se non basta, anche il resto.
+    for (const overStake of [true, false]) {
+      for (const it of items) {
+        if (left <= 0) break;
+        const room = overStake ? Math.max(0, it.get() - it.stake) : it.get();
+        const cut = Math.min(room, left);
+        if (cut > 0) {
+          it.set(it.get() - cut);
+          left -= cut;
+        }
+      }
+    }
   }
 
   async action(sessionId, game, body = {}) {
@@ -353,7 +403,7 @@ export class CasinoService {
     }
 
     if (state.phase === 'settled') {
-      state.totalWinCents = await this.#capWin(sessionId, state.totalWinCents);
+      state.totalWinCents = await this.#capWin(sessionId, state);
       const balanceCents = await this.store.casinoCredit(sessionId, state.totalWinCents);
       this.rounds.delete(sessionId);
       return { round: this.#view(state), balanceCents };
