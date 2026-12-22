@@ -24,7 +24,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 
 import { TILE, center, frameSvg, goldText, particleTile, sticker, textPng } from './assets/lib.js';
-import { iconArt, paintedTextSvg, symbolSvg } from './assets/pack-art.js';
+import { iconArt, paintedIconSvg, paintedTextSvg, symbolSvg } from './assets/pack-art.js';
 import { createMath } from '../server/games/math.js';
 import { computeRTP } from '../server/games/rtp.js';
 import { LINE_SETS } from '../server/games/linesets.js';
@@ -99,6 +99,17 @@ const ICON_LABELS = {
   cherry: 'Ciliegia', grapes: 'Uva', coin: 'Moneta', planet: 'Pianeta', hammer: 'Martello',
   snake: 'Serpente', mask: 'Maschera', dice: 'Dado', sun: 'Sole', lemon: 'Limone',
   watermelon: 'Anguria', ship: 'Nave',
+  scepter: 'Scettro', ring: 'Anello', clover: 'Trifoglio', horseshoe: 'Ferro di cavallo',
+  shield: 'Scudo', stormcloud: 'Temporale', helmet: 'Elmo', trident: 'Tridente', lyre: 'Lira',
+  scarab: 'Scarabeo', ankh: 'Ankh', cobra: 'Cobra', feather: 'Piuma', urn: 'Urna',
+  apple: 'Mela', plum: 'Prugna', orange: 'Arancia', strawberry: 'Fragola', banana: 'Banana', seven: 'Sette',
+  compass: 'Bussola', cannon: 'Cannone', parrot: 'Pappagallo', lantern: 'Lanterna',
+  rocket: 'Razzo', ufo: 'Disco volante', satellite: 'Satellite', comet: 'Cometa',
+  fish: 'Pesce', shell: 'Conchiglia', starfish: 'Stella marina', octopus: 'Polpo',
+  candy: 'Caramella', lollipop: 'Lecca lecca', cupcake: 'Cupcake', donut: 'Ciambella', icecream: 'Gelato',
+  tiger: 'Tigre', monkey: 'Scimmia', frog: 'Rana', flower: 'Fiore', paw: 'Zampa',
+  rune: 'Runa', axe: 'Ascia', raven: 'Corvo', snowflake: 'Fiocco di neve',
+  tophat: 'Cilindro', cane: 'Bastone', rose: 'Rosa', guitar: 'Chitarra', bowtie: 'Papillon', ticket: 'Biglietto',
 };
 
 // ── mondi ──────────────────────────────────────────────────────────────────
@@ -113,6 +124,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#240208', deep: '#3a0a10', mid: '#7a1220', light: '#e8b23a', rim: '#fff0c0', aura: '#c02a3a' },
     icons: ['crown', 'gem', 'chalice', 'star', 'bell', 'coin', 'mask', 'sun'],
+    lows: ['scepter', 'ring', 'clover', 'horseshoe', 'shield', 'crown', 'gem', 'chalice', 'star', 'bell', 'coin', 'mask', 'sun'],
     names: ['Royal Crown', 'Crown Royale', 'Golden Crown 1000', 'Crown Bonus Buy', 'Supreme Scepter', 'Crown Gems', 'Golden Queen', 'Golden Throne'],
   },
   {
@@ -125,6 +137,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#040a1e', deep: '#0a1a3e', mid: '#123a8a', light: '#3ad0ff', rim: '#d8f8ff', aura: '#2a6ae0' },
     icons: ['coin', 'bolt', 'crown', 'star', 'gem', 'sun', 'bell', 'dice'],
+    lows: ['stormcloud', 'shield', 'helmet', 'horseshoe', 'clover', 'coin', 'bolt', 'crown', 'star', 'gem', 'sun', 'bell', 'dice'],
     names: ['Thunder Coins', 'Golden Thunder XXL', 'Blitz Gold Infinite', 'Blitz Gold Ultimate', 'Multi Coin', 'Golden Lightning', 'Coin Storm', 'Golden Shock'],
   },
   {
@@ -137,6 +150,7 @@ const WORLDS = [
     bonusText: 'FREE',
     palette: { ink: '#0a0a1e', deep: '#141a3e', mid: '#2a3a7a', light: '#7ac8ff', rim: '#fff6d0', aura: '#c8a02a' },
     icons: ['bolt', 'chalice', 'crown', 'sun', 'star', 'gem', 'eye', 'mask'],
+    lows: ['trident', 'lyre', 'helmet', 'shield', 'bolt', 'chalice', 'crown', 'sun', 'star', 'gem', 'eye', 'mask'],
     names: ['Gates of Olympus', 'Gates of Olympus 2500', 'Zeus Fury', 'Olympus Gods 2', 'Divine Fortune Gold', 'Winter Olympus 1000', 'Poseidon Wrath', 'Supreme Athena'],
   },
   {
@@ -149,6 +163,7 @@ const WORLDS = [
     bonusText: 'BOOK',
     palette: { ink: '#1a0c04', deep: '#2e1806', mid: '#7a4a12', light: '#f0c060', rim: '#fff2c0', aura: '#c8801e' },
     icons: ['pyramid', 'eye', 'sun', 'coin', 'star', 'gem', 'mask', 'bell'],
+    lows: ['scarab', 'ankh', 'cobra', 'feather', 'urn', 'pyramid', 'eye', 'sun', 'coin', 'star', 'gem', 'mask', 'bell', 'snake'],
     names: ['Pharaoh Deluxe', 'Pharaoh Gold', 'Book of Ra', 'Supreme Ankh', 'Pyramid of Fire', 'Golden Cleo', 'Eye of Horus', 'Treasure of the Nile'],
   },
   {
@@ -161,6 +176,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#2a0408', deep: '#4a0810', mid: '#a01a12', light: '#ffd24a', rim: '#fff6c0', aura: '#e0381a' },
     icons: ['cherry', 'grapes', 'lemon', 'watermelon', 'star', 'bell', 'coin', 'crown'],
+    lows: ['apple', 'plum', 'orange', 'strawberry', 'banana', 'seven', 'clover', 'horseshoe', 'cherry', 'grapes', 'lemon', 'watermelon', 'star', 'bell'],
     names: ['Hot Fruits', 'Crazy Wild Fruits', 'Burning Seven', 'Golden Apple', 'Hot Fruits Deluxe', 'Lucky Cherry', 'Watermelon Boom', 'Golden Grapes'],
   },
   {
@@ -173,6 +189,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#04100e', deep: '#0a2420', mid: '#1a4a3a', light: '#e8b23a', rim: '#ffe9a8', aura: '#2f8a6a' },
     icons: ['skull', 'anchor', 'sword', 'ship', 'coin', 'star', 'mask', 'gem'],
+    lows: ['compass', 'cannon', 'parrot', 'lantern', 'shield', 'skull', 'anchor', 'sword', 'ship', 'coin', 'star', 'mask', 'gem'],
     names: ['Pirates 5', 'Golden Skull', 'Corsair Treasure', 'Captain Boom', 'Ghost Ship', 'Pirate Blade', 'Treasure Island', 'Golden Loot'],
   },
   {
@@ -185,6 +202,7 @@ const WORLDS = [
     bonusText: 'FREE',
     palette: { ink: '#03020a', deep: '#0a0618', mid: '#1a0e3a', light: '#22e0ff', rim: '#ff8ad8', aura: '#8a4ad8' },
     icons: ['planet', 'star', 'moon', 'bolt', 'eye', 'gem', 'coin', 'sun'],
+    lows: ['rocket', 'ufo', 'satellite', 'comet', 'shield', 'planet', 'star', 'moon', 'bolt', 'eye', 'gem', 'coin', 'sun'],
     names: ['Star Spark', 'Supernova 7', 'Golden Galaxy', 'Station Zero', 'Flying Saucer', 'Golden Comet', 'Fortune Planet', 'Black Hole Cash'],
   },
   {
@@ -197,6 +215,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#01100f', deep: '#05222c', mid: '#0c4555', light: '#4fd8c8', rim: '#d8fff8', aura: '#2f8a72' },
     icons: ['wave', 'anchor', 'gem', 'star', 'moon', 'coin', 'eye', 'bell'],
+    lows: ['fish', 'shell', 'starfish', 'octopus', 'anchor', 'wave', 'gem', 'star', 'moon', 'coin', 'eye', 'bell', 'ship'],
     names: ['Lucky Fisherman', 'Kraken Cash', 'Black Pearl', 'Giant Wave', 'Golden Mermaid', 'Abyss Pit', 'Coral Reef', 'Golden Trident'],
   },
   {
@@ -209,6 +228,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#150618', deep: '#2c0e2c', mid: '#5a1a52', light: '#ff8ac0', rim: '#fff0f8', aura: '#5fe0b0' },
     icons: ['cherry', 'bell', 'star', 'crown', 'coin', 'dice', 'mask', 'gem'],
+    lows: ['candy', 'lollipop', 'cupcake', 'donut', 'icecream', 'strawberry', 'cherry', 'clover', 'bell', 'star', 'crown', 'coin', 'dice', 'mask', 'gem'],
     names: ['Crazy Candy', 'Sweet Life', 'Lollipop', 'Fortune Cupcake', 'Birthday Cake', 'Magic Ice Cream', 'Slurp!', 'Cotton Candy'],
   },
   {
@@ -221,6 +241,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#02100a', deep: '#06251a', mid: '#14562c', light: '#8fe07a', rim: '#d8ffb0', aura: '#2f9e5a' },
     icons: ['leaf', 'snake', 'eye', 'moon', 'star', 'gem', 'sun', 'bell'],
+    lows: ['tiger', 'monkey', 'frog', 'flower', 'paw', 'parrot', 'banana', 'leaf', 'snake', 'eye', 'moon', 'star', 'gem', 'sun', 'bell'],
     names: ['Golden Tiger', 'Wild Snake', 'Fortune Parrot', 'Cash Monkey', 'Enchanted Forest', 'Golden Frog', 'Crocodile Boom', 'Golden Banana'],
   },
   {
@@ -233,6 +254,7 @@ const WORLDS = [
     bonusText: 'RUNES',
     palette: { ink: '#02080d', deep: '#061420', mid: '#0a2a46', light: '#4fc0ff', rim: '#eafcff', aura: '#6fffd0' },
     icons: ['hammer', 'sword', 'moon', 'star', 'crown', 'gem', 'eye', 'bolt'],
+    lows: ['rune', 'axe', 'raven', 'snowflake', 'shield', 'helmet', 'sword', 'moon', 'star', 'crown', 'gem', 'eye', 'bolt'],
     names: ['Golden Valhalla', 'Mjolnir', 'Loki Cash', 'Fire Wolf', 'Rune of the North', 'Eternal Ice'],
   },
   {
@@ -245,6 +267,7 @@ const WORLDS = [
     bonusText: 'BONUS',
     palette: { ink: '#14020a', deep: '#2a0618', mid: '#6a123a', light: '#ffb03a', rim: '#fff0c0', aura: '#e02a8a' },
     icons: ['mask', 'dice', 'star', 'crown', 'bell', 'coin', 'gem', 'sun'],
+    lows: ['tophat', 'cane', 'rose', 'guitar', 'bowtie', 'ticket', 'mask', 'dice', 'star', 'crown', 'bell', 'coin', 'gem', 'sun'],
     names: ['Golden Chicago 2', 'Jolly Express', 'Jazz Club', 'Disco Fever', 'Golden Mask', 'Grand Variety'],
   },
 ];
@@ -303,10 +326,14 @@ const CUSTOM_SLOTS = [
 
 const entries = [];
 const worldByKey = Object.fromEntries(WORLDS.map((w) => [w.key, w]));
+const usedLowsByWorld = new Map();
 CUSTOM_SLOTS.forEach(({ name, world }, j) => {
   const w = worldByKey[world];
   if (!w) throw new Error(`world sconosciuto: ${world}`);
-  entries.push({ world: w, name, index: entries.length, styleIndex: j % w.names.length });
+  if (!usedLowsByWorld.has(w.key)) usedLowsByWorld.set(w.key, new Set());
+  const icons = iconsOf(w, j % w.names.length);
+  const lows = lowsFor(w, name, icons, usedLowsByWorld.get(w.key));
+  entries.push({ world: w, name, index: entries.length, styleIndex: j % w.names.length, lows });
 });
 
 if (entries.length === 0) {
@@ -317,6 +344,39 @@ const SYMBOLS = ['ten', 'jack', 'queen', 'king', 'ace', 'p1', 'p2', 'p3', 'p4', 
 
 function iconsOf(world, styleIndex) {
   return Array.from({ length: 5 }, (_, k) => world.icons[(styleIndex + k) % world.icons.length]);
+}
+
+/** Hash FNV-1a di una stringa (seed del sorteggio dei simboli bassi). */
+function hashStr(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/** 5 simboli a basso pagamento del gioco: pescati dal pozzo del mondo,
+ *  diversi dai 5 simboli premium e con un set diverso per ogni slot. */
+function lowsFor(world, name, premiumIcons, used) {
+  const pool = world.lows.filter((ic) => !premiumIcons.includes(ic));
+  const baseSeed = hashStr(name);
+  let pick = null;
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const arr = [...pool];
+    const rnd = mulberry32((baseSeed + attempt * 7919) >>> 0);
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    pick = arr.slice(0, 5);
+    const key = [...pick].sort().join(',');
+    if (!used.has(key)) {
+      used.add(key);
+      return pick;
+    }
+  }
+  return pick;
 }
 
 function paletteOf(world, styleIndex, globalIndex) {
@@ -361,9 +421,10 @@ function stripCountsFor(index) {
   return counts;
 }
 
-function labelsFor(world, icons) {
+function labelsFor(world, icons, lows) {
   return {
-    ten: '10', jack: 'J', queen: 'Q', king: 'K', ace: 'A',
+    ten: ICON_LABELS[lows[0]], jack: ICON_LABELS[lows[1]], queen: ICON_LABELS[lows[2]],
+    king: ICON_LABELS[lows[3]], ace: ICON_LABELS[lows[4]],
     p1: ICON_LABELS[icons[0]], p2: ICON_LABELS[icons[1]], p3: ICON_LABELS[icons[2]],
     p4: ICON_LABELS[icons[3]], p5: ICON_LABELS[icons[4]],
     wild: `${world.wildText} (Wild)`,
@@ -377,6 +438,8 @@ function makeDef(entry, scale) {
   const freeSpins = FS_PLAN[index % FS_PLAN.length] ? FREE_SPINS[index % FREE_SPINS.length] : null;
   const id = slug(name);
   const base = 0x900000 + index * 37;
+  const icons = iconsOf(world, styleIndex);
+  const lows = entry.lows;
 
   return {
     id,
@@ -386,7 +449,7 @@ function makeDef(entry, scale) {
     theme: world.theme,
     world: world.key,
     symbolOrder: SYMBOLS,
-    labels: labelsFor(world, iconsOf(world, styleIndex)),
+    labels: labelsFor(world, icons, lows),
     premium: SYMBOLS.slice(5, 10),
     wildKey: 'wild',
     scatterKey: 'scatter',
@@ -430,15 +493,9 @@ function tune(entry) {
 }
 
 // ── disegno: simboli ───────────────────────────────────────────────────────
-function lettersFor(palette) {
-  const spec = { ten: '10', jack: 'J', queen: 'Q', king: 'K', ace: 'A' };
-  const colors = { ten: palette.light, jack: palette.light, queen: palette.rim, king: palette.rim, ace: palette.aura };
-  return Object.fromEntries(Object.entries(spec).map(([k, text]) => [k, { text, color: colors[k] }]));
-}
-
 async function buildAtlas(game) {
   const order = [...game.symbols, 'spark', 'coin', 'glow'];
-  const letters = lettersFor(game.palette);
+  const lowIcons = Object.fromEntries(SYMBOLS.slice(0, 5).map((k, i) => [k, game.lows[i]]));
   const textSymbols = {
     wild: { text: game.wildText, mode: 'badge' },
     scatter: { text: game.bonusText, mode: 'badge' },
@@ -459,9 +516,9 @@ async function buildAtlas(game) {
       tile = await particleTile(key);
     } else if (textSymbols[key]) {
       tile = await painted(paintedTextSvg(game.palette, textSymbols[key]), 0.98);
-    } else if (letters[key]) {
-      const { text } = letters[key];
-      tile = await painted(paintedTextSvg(game.palette, { text, mode: 'letter' }), 0.98);
+    } else if (lowIcons[key]) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">${paintedIconSvg(game.palette, lowIcons[key])}</svg>`;
+      tile = await painted(svg, 0.92);
     } else {
       const icons = game.icons;
       const icon = key === 'p1' ? icons[0] : key === 'p2' ? icons[1] : key === 'p3' ? icons[2]
@@ -903,10 +960,12 @@ if (process.argv.includes('--symbols')) {
     if (!def) continue;
     const palette = paletteOf(entry.world, entry.styleIndex, entry.index);
     const icons = iconsOf(entry.world, entry.styleIndex);
+    const lows = entry.lows;
     const atlas = await buildAtlas({
       symbols: SYMBOLS,
       palette,
       icons,
+      lows,
       wildText: entry.world.wildText,
       bonusText: entry.world.bonusText,
     });
@@ -914,8 +973,10 @@ if (process.argv.includes('--symbols')) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'symbols.png'), atlas.png);
     fs.writeFileSync(path.join(dir, 'symbols.json'), atlas.json);
+    def.labels = labelsFor(entry.world, icons, lows);
     made++;
   }
+  fs.writeFileSync(CATALOG_FILE, `${JSON.stringify(existing, null, 2)}\n`);
   console.log(`simboli rigenerati per ${made} slot`);
   process.exit(0);
 }
@@ -954,6 +1015,7 @@ for (const entry of entries) {
   const world = entry.world;
   const palette = paletteOf(world, entry.styleIndex, entry.index);
   const icons = iconsOf(world, entry.styleIndex);
+  const lows = entry.lows;
   const dir = path.join(OUT, def.id);
   fs.mkdirSync(dir, { recursive: true });
 
@@ -961,6 +1023,7 @@ for (const entry of entries) {
     symbols: SYMBOLS,
     palette,
     icons,
+    lows,
     wildText: world.wildText,
     bonusText: world.bonusText,
   });
