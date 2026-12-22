@@ -30,7 +30,7 @@ const card = (g) => {
   return `
   <button class="slot-card" data-id="${g.id}" data-theme="${g.theme}" type="button">
     <span class="slot-cover">
-      <img class="slot-cover-img" src="${asset(`assets/games/${g.id}/bg.jpg`)}?v=3" alt="" loading="lazy" decoding="async">
+      <img class="slot-cover-img" src="${asset(`assets/games/${g.id}/art.jpg`)}?v=4" onerror="this.onerror=null;this.src='${asset(`assets/games/${g.id}/bg.jpg`)}?v=3'" alt="" loading="lazy" decoding="async">
       <img class="slot-art" src="${asset(`assets/games/${g.id}/title.png`)}?v=3" alt="${g.name}" loading="lazy" decoding="async">
       <span class="slot-provider">BIGBET365 · SLOT</span>
       <span class="slot-badge slot-badge--${badge(g).toLowerCase().replace(/\s+/g, '-')}" data-badge="${badge(g)}">${badge(g)}</span>

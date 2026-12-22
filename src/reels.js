@@ -62,12 +62,12 @@ export class Reels extends Container {
   #build() {
     // Fondo scuro dei rulli con gradiente e celle integrali
     const bg = new Graphics();
-    bg.rect(0, 0, this.width3, this.height3).fill({ color: this.theme.chipBar });
+    bg.rect(0, 0, this.width3, this.height3).fill({ color: this.theme.chipBar, alpha: 0.8 });
     const bands = 18;
     for (let i = 0; i < bands; i++) {
       const t = i / (bands - 1);
       bg.rect(0, (this.height3 / bands) * i, this.width3, this.height3 / bands + 1)
-        .fill({ color: 0x000000, alpha: 0.05 + t * 0.3 });
+        .fill({ color: 0x000000, alpha: 0.04 + t * 0.22 });
     }
     bg.rect(0, 0, this.width3, this.height3 * 0.42).fill({ color: this.theme.gold, alpha: 0.09 });
     // Piastre delle celle: danno profondita' e fanno risaltare i simboli

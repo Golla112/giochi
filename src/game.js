@@ -141,8 +141,15 @@ export class SlotGame {
       ? { cols: Math.round(size.w / 256), rows: Math.round(size.h / 256) }
       : { cols: 6, rows: Math.ceil((this.cfg.symbols.length + 3) / 6) };
 
+    // Ogni slot ha la sua illustrazione dedicata; se manca torna al fondo del tema.
+    let bgTex;
+    try {
+      bgTex = await Assets.load(`${dir}/art-bg.jpg?v=4`);
+    } catch {
+      bgTex = await Assets.load(`${dir}/bg.jpg?v=3`);
+    }
     this.chrome = {
-      bg: await Assets.load(`${dir}/bg.jpg?v=3`),
+      bg: bgTex,
       frame: await Assets.load(`${dir}/frame.png?v=3`),
       title: await Assets.load(`${dir}/title.png?v=3`),
     };
@@ -212,7 +219,7 @@ export class SlotGame {
     bg.width = tw * s;
     bg.height = th * s;
     bg.position.set((STAGE.w - bg.width) / 2, (STAGE.h - bg.height) / 2);
-    bg.alpha = 0.42;
+    bg.alpha = 0.95;
     this.app.stage.addChild(bg);
 
     // Vignettatura per far staccare il cabinet
@@ -280,7 +287,7 @@ export class SlotGame {
     const { x: fx, y: fy, w: fw, h: fh } = BOX.frame;
     const frame = new Graphics();
     frame.roundRect(-6, -2, fw + 12, fh + 16, 30).fill({ color: 0x000000, alpha: 0.5 });
-    frame.roundRect(0, 0, fw, fh, 24).fill({ color: 0x0b0712, alpha: 0.98 });
+    frame.roundRect(0, 0, fw, fh, 24).fill({ color: 0x0b0712, alpha: 0.62 });
     frame.roundRect(3, 3, fw - 6, fh * 0.45, 21).fill({ color: 0xffffff, alpha: 0.045 });
     frame.roundRect(0, 0, fw, fh, 24).stroke({ width: 4, color: this.theme.gold, alpha: 0.95 });
     frame.roundRect(5, 5, fw - 10, fh - 10, 20).stroke({ width: 1.5, color: this.theme.goldLight, alpha: 0.55 });
