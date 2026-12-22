@@ -942,16 +942,16 @@ export class SlotGame {
     };
 
     this.balanceText = makeField(f.credit, cy, 'SALDO', money(this.balance), 24);
-    this.winText = makeField(f.win ?? { x: 230, w: 190 }, cy, 'VINCITA', money(0), 24);
-    this.betText = makeField(f.bet, by, 'PUNTATA', money(this.bet), 23);
+    this.winText = makeField(f.win ?? { x: 244, w: 190 }, cy, 'VINCITA', money(0), 24);
+    this.betText = makeField(f.bet, by, 'PUNTATA', money(this.bet), 22);
 
-    const step = 38;
+    const step = 34;
     this.minusButton = new Button({
       width: step, height: step, radius: step / 2, label: '−', fontSize: 24, bevel: true, circular: true,
       fill: this.theme.panel, stroke: this.theme.gold, textColor: this.theme.goldLight,
       onPress: () => this.#changeBet(-1),
     });
-    this.minusButton.position.set(f.bet.x + 7, by + (f.h - step) / 2);
+    this.minusButton.position.set(f.bet.x + 6, by + (f.h - step) / 2);
     this.app.stage.addChild(this.minusButton);
 
     this.plusButton = new Button({
@@ -959,7 +959,7 @@ export class SlotGame {
       fill: this.theme.panel, stroke: this.theme.gold, textColor: this.theme.goldLight,
       onPress: () => this.#changeBet(1),
     });
-    this.plusButton.position.set(f.bet.x + f.bet.w - step - 7, by + (f.h - step) / 2);
+    this.plusButton.position.set(f.bet.x + f.bet.w - step - 6, by + (f.h - step) / 2);
     this.app.stage.addChild(this.plusButton);
   }
 

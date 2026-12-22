@@ -24,8 +24,8 @@ export const BOX = {
     y: 824,
     h: 76,
     credit: { x: 30, w: 190 },
-    win: { x: 230, w: 190 },
-    bet: { x: 432, w: 258 },
+    win: { x: 244, w: 190 },
+    bet: { x: 458, w: 232 },
   },
   buttons: {
     y: 920,
