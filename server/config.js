@@ -12,7 +12,7 @@ export const config = {
 
   /** Segreto condiviso col backend dello sportsbook (integrazione operatore). */
   operatorSecret: process.env.OPERATOR_SECRET ?? '',
-  operatorTimestampToleranceSec: 300,
+  operatorTimestampToleranceSec: num(process.env.OPERATOR_TS_TOLERANCE_SEC, 60),
 
   /** In produzione va messo a false: le sessioni si creano solo firmate. */
   allowDemo: (process.env.ALLOW_DEMO ?? 'false') === 'true',

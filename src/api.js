@@ -1,18 +1,27 @@
 /**
- * Client HTTP. La sessione e' l'unica cosa che vive nel browser: l'id.
+ * Client HTTP. La sessione e' l'unica cosa che vive nel browser: id + token.
  * Saldo, free spins e moltiplicatore arrivano sempre dal server.
  *
  * La sessione e' per gioco: si possono avere due slot aperte senza mischiare
  * stato (un bonus di Nilo non deve comparire nei fruttati).
+ * Il token di sessione viaggia nell'header `x-session-token`: il solo id non
+ * basta piu' per usare le API di gioco.
  */
 
 const KEY_PLAYER = 'slot.player';
 const sessionKey = (gameId) => `slot.session.${gameId}`;
+const tokenKey = (gameId) => `slot.token.${gameId}`;
+
+let sessionToken = null;
 
 const request = async (path, options = {}) => {
   const res = await fetch(path, {
-    headers: { 'content-type': 'application/json' },
     ...options,
+    headers: {
+      'content-type': 'application/json',
+      ...(sessionToken ? { 'x-session-token': sessionToken } : {}),
+      ...(options.headers ?? {}),
+    },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -37,7 +46,12 @@ const writeLocal = (key, value) => {
 export const storage = {
   sessionId: (gameId) => readLocal(sessionKey(gameId)),
   setSessionId: (gameId, id) => writeLocal(sessionKey(gameId), id),
-  clearSession: (gameId) => writeLocal(sessionKey(gameId), null),
+  token: (gameId) => readLocal(tokenKey(gameId)),
+  setToken: (gameId, token) => writeLocal(tokenKey(gameId), token),
+  clearSession: (gameId) => {
+    writeLocal(sessionKey(gameId), null);
+    writeLocal(tokenKey(gameId), null);
+  },
 
   get playerRef() {
     let v = readLocal(KEY_PLAYER) ?? readLocal('nilo.player');
@@ -53,27 +67,35 @@ export const api = {
   catalog: () => request('/api/games'),
   config: (gameId) => request(`/api/config/${gameId}`),
 
-  /** Riprende la sessione salvata; se non esiste (o e' stata chiusa) ne crea una. */
+  /** Riprende la sessione salvata; se non esiste (o non e' piu' valida) ne crea una. */
   async restoreOrCreate(gameId) {
     const id = storage.sessionId(gameId);
-    if (id) {
+    const token = storage.token(gameId);
+    if (id && token) {
+      sessionToken = token;
       try {
         const session = await request(`/api/session/${id}`);
         if (session.gameId === gameId) return session;
       } catch (err) {
-        if (err.status !== 404) throw err;
+        if (err.status !== 404 && err.status !== 401) throw err;
       }
-      storage.clearSession(gameId);
     }
+    storage.clearSession(gameId);
+    sessionToken = null;
     return api.createSession(gameId);
   },
 
   createSession: async (gameId, clientSeed) => {
+    sessionToken = null;
     const data = await request('/api/session', {
       method: 'POST',
       body: JSON.stringify({ playerRef: storage.playerRef, game: gameId, clientSeed }),
     });
     storage.setSessionId(gameId, data.sessionId);
+    if (data.sessionToken) {
+      sessionToken = data.sessionToken;
+      storage.setToken(gameId, data.sessionToken);
+    }
     return data;
   },
 
@@ -83,10 +105,16 @@ export const api = {
   }),
 
   /** Scambia il launch token dell'operatore con i dati della sessione. */
-  launch: (token) => request('/api/launch', {
-    method: 'POST',
-    body: JSON.stringify({ token }),
-  }),
+  launch: async (token) => {
+    sessionToken = null;
+    const data = await request('/api/launch', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    });
+    // In embed il token di sessione resta solo in memoria (niente localStorage).
+    sessionToken = data.sessionToken ?? null;
+    return data;
+  },
 
   // ── virtual football ─────────────────────────────────────────────────
   virtualState: (sessionId) => request(`/api/virtual/state?sessionId=${encodeURIComponent(sessionId)}`),

@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { GameError } from './errors.js';
 import { BET_OPTIONS, MAX_BET, MIN_BET } from './game/resolve.js';
-import { gameConfig, gameRTP, verifyOperatorSignature } from './game/service.js';
+import { gameConfig, gameRTP, verifyOperatorRead, verifyOperatorSignature } from './game/service.js';
 import { signLaunch, verifyLaunch } from './auth/launch.js';
 import { GAME_DEFS, catalog, hasGame } from './games/index.js';
 import { VIRTUAL, VIRTUAL_RTP, isWinner, validStake, virtualPublicConfig } from './virtual/math.js';
@@ -24,24 +24,41 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 
+const IS_PROD = process.env.NODE_ENV === 'production';
+
 // Origini autorizzate a mostrare i giochi in iframe (il sito dello sportsbook).
 // Oltre alle origini di default si possono aggiungere altre con EMBED_ORIGINS
-// (separate da virgole o spazi, sintassi CSP).
+// (separate da virgole o spazi, sintassi CSP). Localhost solo fuori produzione.
 const EMBED_ANCESTORS = Array.from(new Set([
   "'self'",
   'https://bigbet365.vercel.app',
-  'https://*.vercel.app',
-  'http://localhost:*',
-  'http://127.0.0.1:*',
   ...(process.env.EMBED_ORIGINS ?? '').split(/[\s,]+/).filter(Boolean),
+  ...(IS_PROD ? [] : ['http://localhost:*', 'http://127.0.0.1:*']),
 ])).join(' ');
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "media-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "frame-src 'none'",
+  "object-src 'none'",
+  `frame-ancestors ${EMBED_ANCESTORS}`,
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
 
 // ── Header di sicurezza ──────────────────────────────────────────────────────
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader('Content-Security-Policy', `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors ${EMBED_ANCESTORS}; base-uri 'self'; form-action 'self'`);
+  res.setHeader('Content-Security-Policy', CSP);
+  if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
@@ -73,6 +90,17 @@ setInterval(() => {
 const rlSpin = rateLimit({ windowMs: 60_000, max: 120 });
 const rlSession = rateLimit({ windowMs: 60_000, max: 30 });
 const rlTopup = rateLimit({ windowMs: 60_000, max: 10 });
+
+/** Launch token già scambiati (monouso): jti -> scadenza in ms. */
+const usedLaunchTokens = new Map();
+function consumeLaunchJti(data) {
+  const now = Date.now();
+  for (const [jti, exp] of usedLaunchTokens) if (exp <= now) usedLaunchTokens.delete(jti);
+  if (!data?.jti) return false;
+  if (usedLaunchTokens.has(data.jti)) return false;
+  usedLaunchTokens.set(data.jti, (data.exp ?? 0) * 1000 + 1000);
+  return true;
+}
 
 /** Configurazioni pubbliche, una per gioco, calcolate una volta all'avvio. */
 const CONFIGS = new Map();
@@ -108,12 +136,13 @@ async function initStore() {
   return new MemoryStore();
 }
 
-const sessionPayload = (state) => ({
+const sessionPayload = (state, { withToken = false } = {}) => ({
   sessionId: state.session.id,
   gameId: state.session.game ?? DEFAULT_GAME,
   betCents: state.session.betCents,
   balanceCents: state.player.balanceCents,
   currency: state.player.currency,
+  ...(withToken ? { sessionToken: state.session.accessToken } : {}),
   bonus: {
     active: state.bonus.active,
     spinsRemaining: state.bonus.spinsRemaining,
@@ -135,6 +164,26 @@ const handle = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).c
 const cleanRef = (v) => String(v ?? '').trim().slice(0, 64);
 const cleanKey = (v) => String(v ?? '').trim().slice(0, 80);
 const cleanGame = (v) => (hasGame(String(v ?? '')) ? String(v) : DEFAULT_GAME);
+
+function tokenEquals(a, b) {
+  const x = Buffer.from(String(a ?? ''), 'utf8');
+  const y = Buffer.from(String(b ?? ''), 'utf8');
+  return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/**
+ * Verifica il token di sessione (header x-session-token) e restituisce lo stato.
+ * Il sessionId da solo non basta più: senza token le API di gioco rifiutano.
+ */
+async function requireSessionAccess(req, sessionId) {
+  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
+  const state = await store.load(sessionId);
+  const token = String(req.get('x-session-token') ?? '').trim();
+  if (!state.session.accessToken || !tokenEquals(token, state.session.accessToken)) {
+    throw new GameError(401, 'Sessione non autorizzata: token mancante o non valido', 'SESSION_TOKEN');
+  }
+  return state;
+}
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, store: config.databaseUrl ? 'postgres' : 'memory', uptime: process.uptime() });
@@ -184,23 +233,30 @@ app.post('/api/session', rlSession, handle(async (req, res) => {
     clientSeed: req.body?.clientSeed,
     startingBalanceCents: config.demoBalanceCents,
   });
-  res.json(sessionPayload(state));
+  res.json(sessionPayload(state, { withToken: true }));
 }));
 
 app.get('/api/session/:id', rlSession, handle(async (req, res) => {
-  const state = await store.load(req.params.id);
+  const state = await requireSessionAccess(req, cleanRef(req.params.id));
   res.json(sessionPayload(state));
 }));
 
 app.post('/api/session/:id/reveal', rlTopup, handle(async (req, res) => {
-  const revealed = await store.reveal(req.params.id);
+  const sessionId = cleanRef(req.params.id);
+  await requireSessionAccess(req, sessionId);
+  if (casino.hasActiveRound(sessionId)) {
+    throw new GameError(409, 'Finisci la mano in corso prima di rivelare il seed', 'ROUND_ACTIVE');
+  }
+  const revealed = await store.reveal(sessionId);
+  // Butta scarpe e contatore RNG della sessione: le prossime mani usano il nuovo seed.
+  casino.resetRng(sessionId);
   res.json(revealed);
 }));
 
 // ── Giro ────────────────────────────────────────────────────────────────────
 app.post('/api/spin', rlSpin, handle(async (req, res) => {
   const sessionId = cleanRef(req.body?.sessionId);
-  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
+  await requireSessionAccess(req, sessionId);
 
   const betCents = Number(req.body?.betCents);
   if (!BET_OPTIONS.includes(betCents)) {
@@ -220,7 +276,7 @@ app.post('/api/spin', rlSpin, handle(async (req, res) => {
 app.post('/api/demo/topup', rlTopup, handle(async (req, res) => {
   if (!config.allowDemo) throw new GameError(403, 'Disponibile solo in demo');
   const sessionId = cleanRef(req.body?.sessionId);
-  const state = await store.load(sessionId);
+  const state = await requireSessionAccess(req, sessionId);
   const balanceCents = await store.topUp(state.player.id, config.demoBalanceCents);
   res.json({ balanceCents });
 }));
@@ -228,55 +284,74 @@ app.post('/api/demo/topup', rlTopup, handle(async (req, res) => {
 // ── Integrazione sportsbook: sessione firmata server-to-server ──────────────
 app.post('/api/operator/session', handle(async (req, res) => {
   const playerRef = cleanRef(req.body?.playerRef);
-  if (!playerRef) throw new GameError(400, 'playerRef obbligatorio');
+  if (!playerRef || !/^[A-Za-z0-9_.:-]{1,64}$/.test(playerRef)) {
+    throw new GameError(400, 'playerRef obbligatorio o non valido');
+  }
+  const game = String(req.body?.game ?? '');
+  if (!hasGame(game)) throw new GameError(400, 'Gioco non valido');
+
+  const startingBalanceCents = Number(req.body?.balanceCents);
+  if (!Number.isInteger(startingBalanceCents) || startingBalanceCents < 0 || startingBalanceCents > 100_000_000) {
+    throw new GameError(400, 'balanceCents non valido');
+  }
 
   const ok = verifyOperatorSignature({
     playerRef,
+    game,
+    balanceCents: startingBalanceCents,
     timestamp: req.get('x-operator-ts'),
+    nonce: req.get('x-operator-nonce'),
     signature: req.get('x-operator-signature'),
   });
   if (!ok) throw new GameError(401, 'Firma operatore non valida');
 
-  // In produzione: saldo letto dal wallet dello sportsbook via API.
-  const rawBalance = req.body?.balanceCents;
-  const operatorBalance = rawBalance !== undefined && rawBalance !== null && rawBalance !== '';
-  const startingBalanceCents = operatorBalance ? Number(rawBalance) : config.demoBalanceCents;
-  if (!Number.isInteger(startingBalanceCents) || startingBalanceCents < 0) {
-    throw new GameError(400, 'balanceCents non valido');
-  }
-
   let state = await store.openSession({
     playerRef,
-    game: cleanGame(req.body?.game),
-    clientSeed: req.body?.clientSeed,
+    game,
     startingBalanceCents,
   });
 
-  // Il credito della slot deve essere il saldo del conto. Se il playerRef
-  // esisteva gia' (stesso giocatore riaperto), il wallet tiene il saldo di
-  // quando e' nato e la slot mostra un credito diverso dal conto: lo
-  // riallineiamo al saldo dichiarato dall'operatore.
-  if (operatorBalance && state.player.balanceCents !== startingBalanceCents) {
+  // Allinea il wallet della sessione al saldo dichiarato dall'operatore (firmato).
+  if (state.player.balanceCents !== startingBalanceCents) {
     await store.topUp(state.player.id, startingBalanceCents);
     state = await store.load(state.session.id);
   }
-  // Token per aprire *questa* sessione dentro il sito dell'operatore
-  // (iframe/componente): scade in 15 minuti e non ricrea nulla al reload.
+  // Token per aprire *questa* sessione dentro il sito dell'operatore (iframe):
+  // scade in pochi minuti, e' monouso e non contiene denaro ne' seed.
   res.json({
     ...sessionPayload(state),
     launchToken: signLaunch({ sessionId: state.session.id }, config.operatorSecret),
   });
 }));
 
+/** Lettura server-to-server dello stato sessione (usata dal wallet del sito). */
+app.get('/api/operator/session/:id', handle(async (req, res) => {
+  const sessionId = cleanRef(req.params.id);
+  const ok = verifyOperatorRead({
+    sessionId,
+    timestamp: req.get('x-operator-ts'),
+    signature: req.get('x-operator-signature'),
+  });
+  if (!ok) throw new GameError(401, 'Firma operatore non valida');
+  const state = await store.load(sessionId);
+  res.json({
+    sessionId: state.session.id,
+    playerRef: state.player.playerRef,
+    game: state.session.game,
+    balanceCents: state.player.balanceCents,
+  });
+}));
+
 /**
- * Scambio del launch token: restituisce la sessione gia' creata dall'operatore.
- * Non apre sessioni nuove, quindi ricaricare la pagina non resetta il saldo.
+ * Scambio del launch token: restituisce la sessione gia' creata dall'operatore
+ * più il token di sessione per le API di gioco. Il launch token vale una volta sola.
  */
 app.post('/api/launch', handle(async (req, res) => {
   const data = verifyLaunch(req.body?.token, config.operatorSecret);
   if (!data?.sessionId) throw new GameError(401, 'Launch token non valido o scaduto');
+  if (!consumeLaunchJti(data)) throw new GameError(401, 'Launch token gia utilizzato');
   const state = await store.load(data.sessionId);
-  res.json(sessionPayload(state));
+  res.json(sessionPayload(state, { withToken: true }));
 }));
 
 // ── Giochi da tavolo del casinò ─────────────────────────────────────────────
@@ -284,7 +359,7 @@ app.get('/api/casino/:game/state', handle(async (req, res) => {
   const game = cleanGame(req.params.game);
   if (!isCasino(game)) throw new GameError(404, 'Gioco non trovato');
   const sessionId = cleanRef(req.query.sessionId);
-  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
+  await requireSessionAccess(req, sessionId);
   res.json(await casino.state(sessionId, game));
 }));
 
@@ -292,7 +367,7 @@ app.post('/api/casino/:game/start', rlSpin, handle(async (req, res) => {
   const game = cleanGame(req.params.game);
   if (!isCasino(game)) throw new GameError(404, 'Gioco non trovato');
   const sessionId = cleanRef(req.body?.sessionId);
-  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
+  await requireSessionAccess(req, sessionId);
   const { betCents, bets, spots } = req.body ?? {};
   res.json(await casino.start(sessionId, game, { betCents, bets, spots }));
 }));
@@ -301,7 +376,7 @@ app.post('/api/casino/:game/action', rlSpin, handle(async (req, res) => {
   const game = cleanGame(req.params.game);
   if (!isCasino(game)) throw new GameError(404, 'Gioco non trovato');
   const sessionId = cleanRef(req.body?.sessionId);
-  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
+  await requireSessionAccess(req, sessionId);
   res.json(await casino.action(sessionId, game, { action: req.body?.action }));
 }));
 
@@ -357,7 +432,7 @@ app.get('/api/virtual/state', handle(async (req, res) => {
   let bets = [];
   let lastBets = [];
   if (sessionId) {
-    const { player } = await store.load(sessionId);
+    const { player } = await requireSessionAccess(req, sessionId);
     balanceCents = player.balanceCents;
     const all = await store.virtualBets(sessionId);
     // giocate dell'evento in corso + quelle aperte sui prossimi eventi
@@ -374,7 +449,7 @@ app.get('/api/virtual/state', handle(async (req, res) => {
 
 app.post('/api/virtual/bet', rlSpin, handle(async (req, res) => {
   const sessionId = cleanRef(req.body?.sessionId);
-  if (!sessionId) throw new GameError(400, 'sessionId obbligatorio');
+  await requireSessionAccess(req, sessionId);
 
   const stakeCents = Number(req.body?.stakeCents);
   if (!validStake(stakeCents)) {
@@ -443,7 +518,7 @@ app.use((err, req, res, next) => {
   const status = err.status ?? 500;
   if (status >= 500) console.error('[error]', err);
   res.status(status).json({
-    error: err.message ?? 'Errore interno',
+    error: status >= 500 ? 'Errore interno' : (err.message ?? 'Errore'),
     code: err.code,
     ...(err.maxStakeCents !== undefined ? { maxStakeCents: err.maxStakeCents } : {}),
   });

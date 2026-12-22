@@ -155,21 +155,55 @@ export function spinPayload({ game, r, session, betCents, balanceCents, bonus })
   };
 }
 
-/** Firma HMAC lato operatore: `playerRef:timestamp`. */
-export function verifyOperatorSignature({ playerRef, timestamp, signature }) {
+/** Nonce già usati per le richieste firmate dall'operatore (anti-replay). */
+const usedOperatorNonces = new Map();
+function pruneNonces(now) {
+  for (const [nonce, exp] of usedOperatorNonces) {
+    if (exp <= now) usedOperatorNonces.delete(nonce);
+  }
+}
+
+/**
+ * Firma HMAC lato operatore per la creazione sessione:
+ * `playerRef:timestamp:game:balanceCents:nonce`.
+ * Timestamp entro la tolleranza e nonce monouso (anti-replay).
+ */
+export function verifyOperatorSignature({ playerRef, timestamp, signature, game, balanceCents, nonce }) {
   if (!config.operatorSecret) return false;
   const ts = Number(timestamp);
   if (!Number.isFinite(ts)) return false;
   const drift = Math.abs(Date.now() / 1000 - ts);
   if (drift > config.operatorTimestampToleranceSec) return false;
+  const n = typeof nonce === 'string' ? nonce.trim() : '';
+  if (n.length < 8 || n.length > 80) return false;
 
   const expected = crypto
     .createHmac('sha256', config.operatorSecret)
-    .update(`${playerRef}:${ts}`)
+    .update(`${playerRef}:${ts}:${game}:${balanceCents}:${n}`)
     .digest('hex');
 
   const a = Buffer.from(expected, 'utf8');
   const b = Buffer.from(String(signature ?? ''), 'utf8');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+
+  const now = Date.now();
+  pruneNonces(now);
+  if (usedOperatorNonces.has(n)) return false;
+  usedOperatorNonces.set(n, now + config.operatorTimestampToleranceSec * 2000);
+  return true;
+}
+
+/** Firma HMAC per letture server-to-server (es. saldo sessione per il wallet). */
+export function verifyOperatorRead({ sessionId, timestamp, signature }) {
+  if (!config.operatorSecret) return false;
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts)) return false;
+  if (Math.abs(Date.now() / 1000 - ts) > config.operatorTimestampToleranceSec) return false;
+  const expected = crypto
+    .createHmac('sha256', config.operatorSecret)
+    .update(`${sessionId}:${ts}`)
+    .digest('hex');
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(String(signature ?? ''), 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }

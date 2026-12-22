@@ -15,6 +15,7 @@ import { config } from '../config.js';
 import { httpError } from '../errors.js';
 import { createRng } from '../game/rng.js';
 import { newSessionSecrets, noBonus, playSpin, spinPayload } from '../game/service.js';
+import { newServerSeed, seedHash } from '../game/rng.js';
 
 const { Pool } = pg;
 
@@ -28,6 +29,7 @@ const toSession = (row) => ({
   nonce: Number(row.nonce),
   betCents: row.bet_cents,
   revealed: row.revealed,
+  accessToken: row.access_token ?? null,
 });
 
 const toBonus = (row) => (row.bonus_id
@@ -71,23 +73,32 @@ export class PostgresStore {
     const player = await this.#player(playerRef, startingBalanceCents);
 
     const existing = await this.pool.query(
-      `SELECT id FROM game_sessions
+      `SELECT id, access_token FROM game_sessions
         WHERE player_id = $1 AND revealed = false AND game_id = $2
         ORDER BY created_at DESC LIMIT 1`,
       [player.id, game],
     );
 
     if (existing.rowCount > 0) {
+      if (!existing.rows[0].access_token) {
+        await this.pool.query(
+          'UPDATE game_sessions SET access_token = $2 WHERE id = $1',
+          [existing.rows[0].id, crypto.randomBytes(24).toString('hex')],
+        );
+      }
       return this.load(existing.rows[0].id);
     }
 
     const secrets = newSessionSecrets(clientSeed);
     const { rows } = await this.pool.query(
       `INSERT INTO game_sessions
-         (id, player_id, game_id, server_seed, server_seed_hash, client_seed, bet_cents)
-       VALUES ($1, $2, $3, $4, $5, $6, 200)
+         (id, player_id, game_id, server_seed, server_seed_hash, client_seed, bet_cents, access_token)
+       VALUES ($1, $2, $3, $4, $5, $6, 200, $7)
        RETURNING *`,
-      [crypto.randomUUID(), player.id, game, secrets.serverSeed, secrets.serverSeedHash, secrets.clientSeed],
+      [
+        crypto.randomUUID(), player.id, game, secrets.serverSeed, secrets.serverSeedHash,
+        secrets.clientSeed, crypto.randomBytes(24).toString('hex'),
+      ],
     );
     return this.load(rows[0].id);
   }
@@ -268,13 +279,24 @@ export class PostgresStore {
     await this.pool.query('UPDATE game_sessions SET bet_cents = $2 WHERE id = $1', [sessionId, betCents]);
   }
 
-  /** Rivela il server seed: da qui in poi chiunque puo' verificare ogni giro. */
+  /** Rivela il server seed vecchio e ne installa subito uno nuovo segreto. */
   async reveal(sessionId) {
+    const nextSeed = newServerSeed();
+    const nextHash = seedHash(nextSeed);
     const { rows } = await this.pool.query(
-      `UPDATE game_sessions SET revealed = true, last_seen_at = now()
-        WHERE id = $1
-        RETURNING server_seed, server_seed_hash, client_seed, nonce, spins_count`,
-      [sessionId],
+      `WITH old AS (
+         SELECT id, server_seed, server_seed_hash, client_seed, nonce, spins_count
+           FROM game_sessions WHERE id = $1 FOR UPDATE
+       ), upd AS (
+         UPDATE game_sessions
+            SET server_seed = $2, server_seed_hash = $3, last_seen_at = now()
+          WHERE id = $1
+         RETURNING server_seed_hash
+       )
+       SELECT old.server_seed, old.server_seed_hash, old.client_seed, old.nonce,
+              old.spins_count, (SELECT server_seed_hash FROM upd) AS next_hash
+         FROM old`,
+      [sessionId, nextSeed, nextHash],
     );
     if (rows.rowCount === 0) throw httpError(404, 'Sessione non trovata');
     const r = rows[0];
@@ -284,6 +306,7 @@ export class PostgresStore {
       clientSeed: r.client_seed,
       nonce: Number(r.nonce),
       spins: r.spins_count,
+      nextServerSeedHash: r.next_hash,
     };
   }
 

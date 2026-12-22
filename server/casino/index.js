@@ -145,6 +145,20 @@ export class CasinoService {
     this.shoes = new Map();
   }
 
+  /** Vero se per la sessione c'e' una mano ancora in corso. */
+  hasActiveRound(sessionId) {
+    return this.rounds.has(sessionId);
+  }
+
+  /** Dopo una rivelazione del seed: butta scarpe e contatore RNG della sessione,
+   *  cosi' la prossima mano usa subito il nuovo serverSeed segreto. */
+  resetRng(sessionId) {
+    this.counter.delete(sessionId);
+    for (const key of [...this.shoes.keys()]) {
+      if (key.startsWith(`${sessionId}:`)) this.shoes.delete(key);
+    }
+  }
+
   /** Restituisce la scarpa della sessione, rimescolando solo al taglio. */
   #shoe(sessionId, session, game) {
     const conf = {

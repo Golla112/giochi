@@ -10,6 +10,7 @@ import { httpError } from '../errors.js';
 import { config } from '../config.js';
 import { createRng } from '../game/rng.js';
 import { newSessionSecrets, noBonus, playSpin, spinPayload } from '../game/service.js';
+import { newServerSeed, seedHash } from '../game/rng.js';
 
 export class MemoryStore {
   constructor() {
@@ -55,6 +56,7 @@ export class MemoryStore {
       nonce: 0,
       betCents: 200,
       revealed: false,
+      accessToken: crypto.randomBytes(24).toString('hex'),
       totalBetCents: 0,
       totalWinCents: 0,
       spinsCount: 0,
@@ -153,14 +155,18 @@ export class MemoryStore {
   async reveal(sessionId) {
     const session = this.sessions.get(sessionId);
     if (!session) throw httpError(404, 'Sessione non trovata');
-    session.revealed = true;
-    return {
+    // Il seed vecchio viene rivelato e subito sostituito con uno nuovo segreto:
+    // i giri futuri non sono prevedibili nemmeno dopo la rivelazione.
+    const old = {
       serverSeed: session.serverSeed,
       serverSeedHash: session.serverSeedHash,
       clientSeed: session.clientSeed,
       nonce: session.nonce,
       spins: session.spinsCount,
     };
+    session.serverSeed = newServerSeed();
+    session.serverSeedHash = seedHash(session.serverSeed);
+    return { ...old, nextServerSeedHash: session.serverSeedHash };
   }
 
   // ── virtual football ────────────────────────────────────────────────

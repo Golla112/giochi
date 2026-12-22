@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS game_sessions (
   total_bet_cents  BIGINT      NOT NULL DEFAULT 0,
   total_win_cents  BIGINT      NOT NULL DEFAULT 0,
   spins_count      INTEGER     NOT NULL DEFAULT 0,
+  access_token     TEXT,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_seen_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -38,6 +39,7 @@ CREATE INDEX IF NOT EXISTS game_sessions_player ON game_sessions (player_id, cre
 
 -- Cataloghi aggiunti dopo la prima installazione dello schema.
 ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS game_id TEXT NOT NULL DEFAULT 'nilo';
+ALTER TABLE game_sessions ADD COLUMN IF NOT EXISTS access_token TEXT;
 
 -- Una sessione bonus attiva per partita. spins_remaining e win_multiplier sono
 -- la fonte di verita': il client non li calcola, li riceve.

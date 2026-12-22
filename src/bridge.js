@@ -2,23 +2,26 @@
  * Ponte con la pagina che ospita il gioco.
  *
  * Embed nel sito dell'operatore:
- *   /?embed=1&game=aviator&launch=<token>&origin=https://tuosito.com
+ *   /?embed=1&game=aviator&origin=https://tuosito.com#launch=<token>
  *
- * - `launch` e' il token firmato dal backend dello sportsbook (POST
- *   /api/operator/session lo restituisce): apre *quella* sessione, non ne crea
- *   una nuova, quindi ricaricare la pagina non azzera il saldo.
+ * - `launch` e' nel fragment (#...) e non nella query string: non viene
+ *   mandato al server ne' nel Referer, e il gioco lo cancella dall'URL appena
+ *   lo scambia. Il token e' monouso e scade in pochi minuti.
  * - Il gioco non tocca mai il wallet dell'operatore: mostra il saldo della
  *   sessione e avvisa il parent a ogni cambio, che decide cosa farne.
+ * - Il sessionId non viene piu' mandato al parent: resta solo nella pagina
+ *   padre, che lo ha ricevuto dal proprio server.
  */
 
-const params = new URLSearchParams(location.search);
+const search = new URLSearchParams(location.search);
+const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
 const parent = window.parent !== window ? window.parent : null;
-const targetOrigin = params.get('origin') || window.location.origin;
+const targetOrigin = search.get('origin') || window.location.origin;
 
 export const embed = {
-  active: params.get('embed') === '1',
-  game: params.get('game'),
-  launch: params.get('launch'),
+  active: search.get('embed') === '1',
+  game: search.get('game'),
+  launch: hash.get('launch') || search.get('launch'),
   hosted: Boolean(parent),
 };
 

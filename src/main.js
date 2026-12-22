@@ -161,9 +161,11 @@ async function main() {
       throw new Error('Apri il gioco dal sito: manca la sessione firmata.');
     }
     const session = await api.launch(embed.launch);
+    // Il launch token e' monouso: lo togliamo subito dall'URL.
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignora */ }
     lobbyEl.classList.add('hidden');
     await openGame(id, session);
-    bridge.ready({ game: id, sessionId: session?.sessionId ?? null, balanceCents: session?.balanceCents ?? null });
+    bridge.ready({ game: id, balanceCents: session?.balanceCents ?? null });
     return;
   }
 

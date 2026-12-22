@@ -1437,11 +1437,16 @@ export class SlotGame {
     document.getElementById('reveal-seed')?.addEventListener('click', async () => {
       try {
         const r = await api.reveal(this.sessionId);
+        if (r.nextServerSeedHash) {
+          // Il server ha gia' installato un nuovo seed segreto per i prossimi giri.
+          this.provablyFair = { ...this.provablyFair, serverSeedHash: r.nextServerSeedHash };
+        }
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         document.getElementById('reveal-out').innerHTML =
           `<div class="seed"><div><b>server seed</b><code>${esc(r.serverSeed)}</code></div>
            <div><b>client seed</b><code>${esc(r.clientSeed)}</code></div>
-           <div><b>nonce</b> ${esc(r.nonce)} · <b>spin</b> ${esc(r.spins)}</div></div>`;
+           <div><b>nonce</b> ${esc(r.nonce)} · <b>spin</b> ${esc(r.spins)}</div>
+           <div><b>nuovo seed (hash)</b><code>${esc(r.nextServerSeedHash ?? '')}</code></div></div>`;
       } catch (err) {
         document.getElementById('reveal-out').textContent = err.message;
       }
