@@ -96,3 +96,13 @@ CREATE TABLE IF NOT EXISTS virtual_bets (
 
 CREATE INDEX IF NOT EXISTS virtual_bets_session ON virtual_bets (session_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS virtual_bets_round ON virtual_bets (round_id, status);
+
+-- Sicurezza: con RLS attivo e nessuna policy, la chiave anon/public di
+-- Supabase non puo leggere o scrivere queste tabelle. Il server si collega
+-- come owner (connection string Postgres) e passa comunque, perche il owner
+-- del database ignora RLS. Senza RLS le tabelle sarebbero esposte via API.
+ALTER TABLE players ENABLE ROW LEVEL SECURITY;
+ALTER TABLE game_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE bonus_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE spins ENABLE ROW LEVEL SECURITY;
+ALTER TABLE virtual_bets ENABLE ROW LEVEL SECURITY;
