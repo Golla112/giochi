@@ -102,6 +102,7 @@ export class SlotGame {
       this.#tickLamps();
       this.#tickLights(dt);
       this.#tickAmbient(dt);
+      this.#tickFeature(dt);
       this.updateBgCoins(dt);
     };
     this.app.ticker.add(this._tick);
@@ -323,10 +324,11 @@ export class SlotGame {
     if (!this.rays) return;
     this.ambientClock += dt;
     const bonus = this.#bonusActive();
+    const tease = this.teaseReel >= 0;
     this.rays.rotation = Math.sin(this.ambientClock * 0.00016) * 0.1;
-    this.rays.alpha = (bonus ? 0.82 : 0.48) + Math.sin(this.ambientClock * 0.0013) * 0.1;
+    this.rays.alpha = (bonus || tease ? 0.82 : 0.48) + Math.sin(this.ambientClock * 0.0013) * 0.1;
     const s = dt / 1000;
-    const boost = bonus ? 1.7 : 1;
+    const boost = bonus ? 1.7 : tease ? 1.4 : 1;
     for (const p of this.ambient) {
       p.spr.y -= p.vy * s * boost;
       p.spr.x += (p.vx + Math.sin(this.ambientClock * 0.001 + p.phase) * p.amp) * s;
@@ -613,6 +615,118 @@ export class SlotGame {
     this.teaseGlow = new Graphics();
     this.teaseGlow.visible = false;
     this.app.stage.addChild(this.teaseGlow);
+
+    this.#buildTopFeature();
+  }
+
+  /** Targhetta-calderone del Bonus sul tetto, legata al moltiplicatore. */
+  #buildTopFeature() {
+    const th = this.theme;
+    const root = new Container();
+    root.position.set(STAGE.w / 2, BOX.frame.y + 12);
+    this.featureGlow = new Graphics();
+    root.addChild(this.featureGlow);
+
+    const body = new Graphics();
+    // targhetta in lacca sul tetto
+    body.roundRect(-78, -26, 156, 52, 24).fill({ color: th.panel, alpha: 0.97 });
+    body.roundRect(-78, -26, 156, 52, 24).stroke({ width: 4, color: th.gold, alpha: 1 });
+    body.roundRect(-72, -20, 144, 40, 18).stroke({ width: 1.4, color: th.goldLight, alpha: 0.5 });
+    body.roundRect(-76, -25, 152, 20, 20).fill({ color: 0xffffff, alpha: 0.06 });
+    // calderone a sinistra
+    const bx = -42;
+    body.circle(bx - 17, 4, 6).stroke({ width: 3, color: th.gold, alpha: 1 });
+    body.circle(bx + 17, 4, 6).stroke({ width: 3, color: th.gold, alpha: 1 });
+    body.circle(bx, 6, 17).fill({ color: 0x140a14, alpha: 1 });
+    body.circle(bx, 6, 17).stroke({ width: 3.5, color: th.gold, alpha: 1 });
+    body.ellipse(bx, -2, 20, 6.5).fill({ color: th.gold, alpha: 1 });
+    body.ellipse(bx, -2, 15, 4.2).fill({ color: th.start, alpha: 0.92 });
+    body.roundRect(bx - 11, 21, 7, 5, 2).fill({ color: th.gold, alpha: 1 });
+    body.roundRect(bx + 4, 21, 7, 5, 2).fill({ color: th.gold, alpha: 1 });
+    // medaglia del moltiplicatore a destra
+    body.circle(32, 0, 22).fill({ color: th.gold, alpha: 1 });
+    body.circle(32, 0, 17.5).fill({ color: th.panel, alpha: 1 });
+    body.circle(32, 0, 17.5).stroke({ width: 2, color: th.goldLight, alpha: 0.9 });
+    body.ellipse(26, -8, 6, 3).fill({ color: 0xffffff, alpha: 0.32 });
+    root.addChild(body);
+
+    this.featureText = makeText('BONUS', { size: 9, fill: th.goldLight, weight: '900', shadow: false });
+    this.featureText.anchor.set(0.5);
+    this.featureText.position.set(32, 0);
+    root.addChild(this.featureText);
+
+    this.feature = root;
+    this.featureClock = 0;
+    this.featureBurst = null;
+    this.app.stage.addChild(root);
+  }
+
+  #tickFeature(dt) {
+    if (!this.feature) return;
+    this.featureClock += dt;
+    const t = this.featureClock / 1000;
+    const now = performance.now();
+    const active = this.#bonusActive();
+    const tease = this.teaseReel >= 0;
+    let burst = 0;
+    if (this.featureBurst) {
+      const p = (now - this.featureBurst.start) / this.featureBurst.duration;
+      if (p >= 1) this.featureBurst = null;
+      else burst = 1 - p;
+    }
+    const power = active || burst > 0 || tease;
+    const th = this.theme;
+    const g = this.featureGlow;
+    g.clear();
+    const pulse = 0.5 + 0.5 * Math.sin(t * (active ? 6 : 3.2));
+    // alone attorno alla targhetta e alla medaglia
+    g.roundRect(-86 - burst * 10, -34 - burst * 10, 172 + burst * 20, 68 + burst * 20, 30)
+      .stroke({ width: 2 + burst * 4, color: th.goldLight, alpha: (power ? 0.32 : 0.07) + pulse * 0.1 + burst * 0.45 });
+    g.circle(32, 0, 26 + pulse * 4 + burst * 14)
+      .fill({ color: th.gold, alpha: (power ? 0.22 : 0.06) + pulse * 0.08 + burst * 0.25 });
+    const bx = -42;
+    // fiamma sotto il calderone
+    const fl = power ? 1 : 0.32;
+    for (let i = 0; i < 3; i++) {
+      const fx = bx + (i - 1) * 8;
+      const h = (8 + 7 * pulse + i * 2) * fl;
+      const wob = Math.sin(t * 9 + i * 2.1) * 2.5;
+      g.moveTo(fx - 5, 30).lineTo(fx + wob, 30 - h - 6 * fl).lineTo(fx + 5, 30).closePath()
+        .fill({ color: i === 1 ? 0xffe36a : 0xff9a3a, alpha: 0.75 * fl });
+    }
+    // occhi del guardiano nella pancia del calderone
+    const eye = active ? 0.85 + 0.15 * pulse : burst > 0 ? burst : tease ? 0.55 + 0.45 * pulse : 0.22;
+    for (const ex of [-7, 7]) {
+      g.circle(bx + ex, 8, 2.6).fill({ color: 0xffd27a, alpha: eye });
+      g.circle(bx + ex, 8, 4.8).fill({ color: 0xff9a3a, alpha: eye * 0.22 });
+    }
+    // scintille che salgono quando il Bonus e' attivo
+    if (power) {
+      for (let i = 0; i < 7; i++) {
+        const yy = 14 - ((t * 26 + i * 9) % 48);
+        const xx = bx + Math.sin(t * 2.4 + i * 1.9) * (10 + (i % 3) * 4);
+        const aa = Math.max(0, 1 - (-yy + 12) / 48);
+        g.circle(xx, yy, 1.6 + (i % 2))
+          .fill({ color: i % 2 ? th.goldLight : (th.startEdge ?? 0xffffff), alpha: 0.45 + 0.45 * aa });
+      }
+    }
+    this.feature.y = BOX.frame.y + 8 + Math.sin(t * 2.4) * 1.6 - (power ? 1 : 0);
+    this.feature.rotation = active ? Math.sin(t * 3.1) * 0.025 : tease ? Math.sin(t * 11) * 0.02 : 0;
+    this.feature.scale.set(1.12 + burst * 0.18 + (active ? 0.02 * pulse : 0));
+  }
+
+  #setFeatureDisplay(multiplier = null) {
+    if (!this.featureText) return;
+    if (multiplier && multiplier > 1) {
+      this.featureText.text = `×${multiplier}`;
+      this.featureText.style.fontSize = 19;
+      this.featureText.style.fill = 0xffffff;
+    } else {
+      this.featureText.text = 'BONUS';
+      this.featureText.style.fontSize = 8.5;
+      this.featureText.style.fill = this.theme.goldLight;
+    }
+    this.featureText.position.set(32, 0);
   }
 
   #buildFloat() {
@@ -774,11 +888,12 @@ export class SlotGame {
     g.clear();
     const th = this.theme;
     const bonus = this.#bonusActive();
+    const tease = this.teaseReel >= 0;
     for (let i = 0; i < this.chaseLights.length; i++) {
       const [x, y] = this.chaseLights[i];
-      const wave = 0.5 + 0.5 * Math.sin(this.lightPhase * (bonus ? 0.014 : 0.006) + i * 0.85);
+      const wave = 0.5 + 0.5 * Math.sin(this.lightPhase * (bonus ? 0.014 : tease ? 0.02 : 0.006) + i * 0.85);
       const on = 0.2 + 0.8 * wave * wave;
-      const odd = bonus && i % 2 === 1;
+      const odd = (bonus || tease) && i % 2 === 1;
       g.circle(x, y, bonus ? 8.5 : 7).fill({ color: odd ? th.start : th.gold, alpha: 0.14 + on * 0.26 });
       g.circle(x, y, 3.5).fill({ color: odd ? (th.startEdge ?? 0xffffff) : th.goldLight, alpha: 0.3 + on * 0.7 });
       if (on > 0.7) g.circle(x, y, 1.5).fill({ color: 0xffffff, alpha: (on - 0.7) * 2.6 });
@@ -966,8 +1081,10 @@ export class SlotGame {
     if (!this.msgText) return;
     this.msgText.text = text;
     this.msgText.style.fill =
-      tone === 'win' ? this.theme.win : tone === 'alert' ? 0xff9a8a : this.theme.goldLight;
-    if (tone === 'win') {
+      tone === 'win' ? this.theme.win
+        : tone === 'tease' ? 0xffe36a
+          : tone === 'alert' ? 0xff9a8a : this.theme.goldLight;
+    if (tone === 'win' || tone === 'tease') {
       this.msgText.scale.set(1.35);
       this.tweens.to(this.msgText.scale, { x: 1, y: 1 }, { duration: 420, easing: ease.outBack });
     }
@@ -979,6 +1096,7 @@ export class SlotGame {
 
   #syncBonusUI() {
     const active = this.#bonusActive();
+    this.#setFeatureDisplay(active ? this.bonus.multiplier : null);
     this.reels?.setBonusMode(active);
     this.spinButton.setLabel(active ? 'GRATIS' : 'GIRA');
     if (this.spinButton.subText) {
@@ -1166,6 +1284,9 @@ export class SlotGame {
     } catch (err) {
       this.reels.idle = false;
       audio.stopLoop();
+      audio.stopTease();
+      this.teaseReel = -1;
+      this.reels.endTease(true);
       this.busy = false;
       this.#updateControls();
       if (err.status === 402) {
@@ -1188,15 +1309,28 @@ export class SlotGame {
     const quick = this.hurryUp;
     this.#spinTilt(false);
     this.slam();
+    if (result.teaser) this.#setScatterLamps(result.teaser.scattersSeen ?? 2);
     await this.reels.stopAt(result.stops, {
       duration: quick ? 360 : 1250,
       stagger: quick ? 55 : 190,
       teaserReel: result.teaser?.reel ?? -1,
       onTeaser: (r) => {
-        if (!this.hurryUp) this.#startTease(r);
+        if (!this.hurryUp) this.#startTease(r, result.grid, result.teaser?.scattersSeen ?? 2);
       },
     });
     audio.stopLoop();
+
+    // Fine suspense: se l'ultimo rullo non chiude il Bonus, near-miss
+    if (result.teaser) {
+      if (!quick) await this.#endTease(result.teaser.reel);
+      else {
+        this.teaseReel = -1;
+        this.reels.endTease(true);
+        audio.stopTease();
+        try { this.teaseGlow.visible = false; } catch {}
+      }
+    }
+    audio.stopTease();
 
     // Simboli speciali atterrati: si illuminano subito
     this.reels.showSpecials(result.grid, this.cfg.symbols);
@@ -1217,6 +1351,8 @@ export class SlotGame {
     this.bonus = result.bonus;
 
     await this.#present(result);
+    audio.stopTease();
+    this.teaseReel = -1;
 
     this.#syncBonusUI();
     this.busy = false;
@@ -1262,6 +1398,7 @@ export class SlotGame {
       // scossa dello schermo sulle vincite grosse
       if (result.winCents >= this.bet * 20) { this.#shake(520); this.#flash(); }
       this.#floatTotal(result.winCents);
+      if (this.#bonusActive()) this.featureBurst = { start: performance.now(), duration: 900 };
 
       const big = result.winCents >= this.bet * 20;
       audio.play(big ? 'bigwin' : 'win');
@@ -1290,14 +1427,15 @@ export class SlotGame {
       this.#shake(600); this.#flash();
       this.reels.flashBorder(this.theme.goldLight, 1600);
       this.#setScatterLamps(3);
+      this.#playFeatureBonus(result.awarded);
       const center = { x: STAGE.w / 2, y: STAGE.h / 2 };
-      this.particles.burst(center.x, center.y, { count: 30, kind: 'spark', spread: 2 });
-      this.particles.burst(center.x, center.y, { count: 20, kind: 'coin', spread: 2 });
-      this.message(`FREE SPINS ×${result.awarded.multiplier} — ${result.awarded.spins} giri`);
+      this.particles.burst(center.x, center.y, { count: 34, kind: 'spark', spread: 2 });
+      this.particles.burst(center.x, center.y, { count: 22, kind: 'coin', spread: 2 });
+      this.message(`BONUS ATTIVATO — FREE SPINS ×${result.awarded.multiplier} · ${result.awarded.spins} giri`, 'win');
       await this.#showOverlay(
-        `FREE SPINS ×${result.awarded.multiplier}`,
-        `${result.awarded.spins} giri gratuiti · ${result.awarded.scatterCount} scatter`,
-        1900,
+        'BONUS ATTIVATO',
+        `FREE SPINS ×${result.awarded.multiplier} · ${result.awarded.spins} giri gratuiti · ${result.awarded.scatterCount} scatter`,
+        2300,
       );
     }
 
@@ -1305,6 +1443,35 @@ export class SlotGame {
       await this.#showOverlay('BONUS COMPLETATO', `Vincita totale ${money(result.bonus.winTotalCents)}`, 2100);
       this.message(`Bonus completato: ${money(result.bonus.winTotalCents)}`, 'win');
     }
+  }
+
+  /** Attiva il calderone/guardiano: fiamma, occhi, scintille e moltiplicatore. */
+  #playFeatureBonus(awarded) {
+    this.#setFeatureDisplay(awarded?.multiplier ?? 2);
+    this.featureBurst = { start: performance.now(), duration: 2200 };
+    if (this.floatLayer) {
+      const label = makeText(`×${awarded.multiplier}`, {
+        size: 58, fill: 0xffe36a, font: FONT.display, weight: '700', shadow: false,
+      });
+      label.anchor.set(0.5);
+      label.position.set(STAGE.w / 2, 214);
+      try { label.style.stroke = { color: this.theme.ink, width: 8 }; } catch {}
+      label.scale.set(0.35);
+      label.alpha = 0;
+      this.floatLayer.addChild(label);
+      this.tweens.to(label.scale, { x: 1.3, y: 1.3 }, { duration: 440, easing: ease.outBack });
+      this.tweens.to(label, { alpha: 1 }, { duration: 180 });
+      setTimeout(() => {
+        if (this.dead) return;
+        this.tweens.to(label, { alpha: 0, y: 186 }, {
+          duration: 320, onComplete: () => { try { label.destroy(); } catch {} },
+        });
+      }, 1350);
+    }
+    try {
+      this.particles.burst(STAGE.w / 2 - GRID.x, 150 - GRID.y, { count: 26, kind: 'spark', spread: 1.9 });
+      this.particles.burst(STAGE.w / 2 - GRID.x, 150 - GRID.y, { count: 16, kind: 'coin', spread: 1.6 });
+    } catch {}
   }
 
   /** Etichetta animata della linea vincente sopra i rulli. */
@@ -1331,7 +1498,8 @@ export class SlotGame {
   /** Vincita totale che esplode al centro dei rulli. */
   #floatTotal(cents) {
     if (!(cents > 0)) return;
-    const t = makeText(`+ ${money(cents)}`, {
+    const mult = this.#bonusActive() ? `  ×${this.bonus.multiplier}` : '';
+    const t = makeText(`+ ${money(cents)}${mult}`, {
       size: 72, fill: this.theme.goldLight, font: FONT.display, weight: '700', shadow: false,
     });
     t.anchor.set(0.5);
@@ -1377,8 +1545,9 @@ export class SlotGame {
         if (this.dead) return resolve();
         const p = Math.min(1, (performance.now() - start) / ms);
         const v = Math.round(cents * (1 - (1 - p) ** 3));
+        const mult = this.#bonusActive() ? ` ×${this.bonus.multiplier}` : '';
         if (this.winText) this.winText.text = money(v);
-        this.message(`VINCITA ${money(v)}`, 'win');
+        this.message(`VINCITA ${money(v)}${mult}`, 'win');
         if (p < 1) setTimeout(step, 16);
         else resolve();
       };
@@ -1559,23 +1728,57 @@ export class SlotGame {
     this.tweens.to(this.bgCoinLayer, { alpha: 1 }, { duration: 900, easing: ease.outCubic });
   }
 
-  #startTease(reel) {
+  /** Anticipo: l'ultimo rullo resta in suspense, illuminato e rallentato. */
+  #startTease(reel, grid, seen = 2) {
+    if (reel < 0) return;
+    this.teaseReel = reel;
+    this.reels.beginTease(reel);
+    // Accende subito gli Scatter gia' atterrati nei primi rulli
+    if (grid) this.reels.showSpecials(grid, this.cfg.symbols, reel);
+    this.#setScatterLamps(seen);
     const x = GRID.x + reel * GRID.cellW;
     const g = this.teaseGlow;
     g.clear();
-    g.roundRect(x + 2, GRID.y, GRID.cellW - 4, GRID.rows * GRID.cellH, 6)
-      .fill({ color: 0xffe9a8, alpha: 0.16 })
-      .stroke({ width: 3, color: this.theme.goldLight, alpha: 0.55 });
+    g.roundRect(x - 4, GRID.y - 4, GRID.cellW + 8, GRID.rows * GRID.cellH + 8, 14)
+      .fill({ color: 0xffe9a8, alpha: 0.06 })
+      .stroke({ width: 5, color: this.theme.goldLight, alpha: 0.85 });
+    g.roundRect(x + 4, GRID.y + 4, GRID.cellW - 8, GRID.rows * GRID.cellH - 8, 10)
+      .stroke({ width: 2, color: 0xffffff, alpha: 0.45 });
     g.visible = true;
     this.teaseAlpha = 1;
-    audio.play('scatter');
+    this.message('SUSPENSE! Ultimo rullo…', 'tease');
+    audio.startTease();
+    const c = this.reels.cellCenter(reel, 1);
+    this.particles.burst(c.x, c.y, { count: 12, kind: 'spark', spread: 1.25 });
   }
 
   #updateTease(dt) {
     if (!this.teaseGlow?.visible) return;
-    this.teaseAlpha = Math.max(0, this.teaseAlpha - dt / 1400);
-    this.teaseGlow.alpha = this.teaseAlpha * (0.55 + 0.45 * Math.sin(performance.now() / 90));
+    if (this.teaseReel >= 0) this.teaseAlpha = 1;
+    else this.teaseAlpha = Math.max(0, this.teaseAlpha - dt / 420);
+    const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 75);
+    this.teaseGlow.alpha = this.teaseAlpha * (0.5 + 0.5 * pulse);
     if (this.teaseAlpha <= 0) this.teaseGlow.visible = false;
+  }
+
+  /** L'ultimo rullo si ferma senza Bonus: lampo, suono e messaggio near-miss. */
+  async #endTease(reel) {
+    if (this.teaseReel !== reel) {
+      this.reels.endTease(true);
+      audio.stopTease();
+      this.teaseReel = -1;
+      return;
+    }
+    this.teaseReel = -1;
+    this.reels.endTease(false);
+    audio.stopTease();
+    audio.nearMiss();
+    this.#shake(240);
+    this.reels.flashBorder(0xffc27a, 540);
+    this.message('Quasi! Mancava uno Scatter', 'alert');
+    const c = this.reels.cellCenter(reel, 1);
+    this.particles.burst(c.x, c.y, { count: 12, kind: 'spark', spread: 1.3 });
+    if (!this.hurryUp) await this.#wait(420);
   }
 
   #showOverlay(title, sub, duration = 1800) {

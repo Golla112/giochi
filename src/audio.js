@@ -82,8 +82,78 @@ class AudioManager {
   toggleMute() {
     this.muted = !this.muted;
     Howler.mute(this.muted);
-    if (this.muted) this.stopLoop();
+    if (this.muted) { this.stopLoop(); this.stopTease(0.05); }
     return this.muted;
+  }
+
+  /** Suspense: tono che sale e pulsa mentre l'ultimo rullo gira a lungo. */
+  startTease() {
+    if (this.muted) return;
+    const ctx = Howler.ctx;
+    if (!ctx || !ctx.createOscillator) return;
+    this.stopTease(0.05);
+    try {
+      if (ctx.state === 'suspended') ctx.resume?.();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(64, now);
+      osc.frequency.exponentialRampToValueAtTime(190, now + 2.6);
+      const lfo = ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(4.5, now);
+      lfo.frequency.linearRampToValueAtTime(10, now + 2.6);
+      const lfoDepth = ctx.createGain();
+      lfoDepth.gain.setValueAtTime(0.035, now);
+      lfoDepth.gain.linearRampToValueAtTime(0.075, now + 2.6);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + 0.25);
+      gain.gain.linearRampToValueAtTime(0.13, now + 2.4);
+      lfo.connect(lfoDepth).connect(gain.gain);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      lfo.start(now);
+      this.teaseNodes = { osc, lfo, gain };
+      this.sounds.loop?.volume?.(0.3, this.loopId);
+    } catch { this.teaseNodes = null; }
+  }
+
+  stopTease(fade = 0.12) {
+    const nodes = this.teaseNodes;
+    this.teaseNodes = null;
+    this.sounds.loop?.volume?.(VOLUME.loop, this.loopId);
+    if (!nodes) return;
+    const ctx = Howler.ctx;
+    try {
+      const now = ctx.currentTime;
+      nodes.gain.gain.cancelScheduledValues(now);
+      nodes.gain.gain.setTargetAtTime(0.0001, now, 0.06);
+      nodes.osc.stop(now + fade + 0.2);
+      nodes.lfo.stop(now + fade + 0.2);
+    } catch {}
+  }
+
+  /** Breve suono discendente del near-miss. */
+  nearMiss() {
+    if (this.muted) return;
+    const ctx = Howler.ctx;
+    if (!ctx || !ctx.createOscillator) return;
+    try {
+      if (ctx.state === 'suspended') ctx.resume?.();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(330, now);
+      osc.frequency.exponentialRampToValueAtTime(120, now + 0.35);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.1, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.45);
+    } catch {}
   }
 }
 

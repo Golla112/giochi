@@ -55,6 +55,9 @@ export class Reels extends Container {
     this.pops = new Map();
     this.bonusMode = false;
     this.borderFlash = { start: 0, duration: 0, color: 0xffffff };
+    this.tease = null;
+    this.nearMiss = null;
+    this.currentWins = null;
 
     this.#build();
   }
@@ -204,7 +207,7 @@ export class Reels extends Container {
           to: current + distance,
           target: stop,
           start: now + r * stagger,
-          duration: duration + (isTeaser ? 950 : 0),
+          duration: duration + (isTeaser ? 1650 : 0),
           easing: isTeaser ? easeOutQuint : easeOutBack,
           fired: false,
           done: false,
@@ -270,7 +273,20 @@ export class Reels extends Container {
   }
 
   /** Attiva gli aloni pulsanti su Wild e Scatter presenti nella griglia. */
-  showSpecials(grid, symbols = []) {
+  /** Accende il rullo in suspense: colonna illuminata, scanner e frecce. */
+  beginTease(reel) {
+    if (reel < 0) return;
+    this.tease = { reel, start: performance.now() };
+    this.nearMiss = null;
+  }
+
+  /** Fine suspense: hit=true se il Bonus e' scattato, altrimenti near-miss. */
+  endTease(hit = false) {
+    if (this.tease && !hit) this.nearMiss = { reel: this.tease.reel, start: performance.now() };
+    this.tease = null;
+  }
+
+  showSpecials(grid, symbols = [], maxReel = GRID.cols) {
     for (const s of this.specials) {
       if (s.sprite && !s.sprite.destroyed) {
         s.sprite.rotation = 0;
@@ -280,7 +296,7 @@ export class Reels extends Container {
     this.specials = [];
     if (!grid) return;
     const kinds = new Map(symbols.map((s) => [s.id, s.kind]));
-    for (let r = 0; r < GRID.cols; r++) {
+    for (let r = 0; r < Math.min(GRID.cols, maxReel); r++) {
       for (let row = 0; row < GRID.rows; row++) {
         const kind = kinds.get(grid[r]?.[row]);
         if (kind === 'scatter' || kind === 'wild') {
@@ -326,6 +342,54 @@ export class Reels extends Container {
     const fg = this.fxLayer;
     fg.clear();
     const t = now / 1000;
+
+    // Suspense / anticipo: il rullo che deve ancora fermarsi si accende
+    if (this.tease) {
+      const { reel, start } = this.tease;
+      const el = Math.max(0, now - start);
+      const x = reel * this.cell;
+      const pulse = 0.5 + 0.5 * Math.sin(el / 85);
+      fg.roundRect(x + 2, 2, this.cell - 4, this.height3 - 4, 14)
+        .fill({ color: 0xffe9a8, alpha: 0.06 + 0.08 * pulse });
+      fg.roundRect(x + 2, 2, this.cell - 4, this.height3 - 4, 14)
+        .stroke({ width: 4 + 3 * pulse, color: 0xffe36a, alpha: 0.45 + 0.5 * pulse });
+      fg.roundRect(x + 8, 7, this.cell - 16, this.height3 - 14, 10)
+        .stroke({ width: 1.5, color: 0xffffff, alpha: 0.18 + 0.3 * pulse });
+      // Scanner luminoso che scende lungo la colonna
+      const scanY = 10 + ((el / 4.2) % (this.height3 - 36));
+      fg.roundRect(x + 9, scanY, this.cell - 18, 5, 2.5)
+        .fill({ color: 0xffffff, alpha: 0.35 + 0.35 * pulse });
+      fg.roundRect(x + 9, scanY - 8, this.cell - 18, 4, 2)
+        .fill({ color: 0xffe36a, alpha: 0.25 });
+      // Frecce che indicano il rullo in suspense
+      const ay = 20 + 5 * pulse;
+      fg.moveTo(x + this.cell / 2 - 12, ay - 9).lineTo(x + this.cell / 2 + 12, ay - 9)
+        .lineTo(x + this.cell / 2, ay + 5).closePath().fill({ color: 0xffe36a, alpha: 0.65 + 0.3 * pulse });
+      const by = this.height3 - 20 - 5 * pulse;
+      fg.moveTo(x + this.cell / 2 - 12, by + 9).lineTo(x + this.cell / 2 + 12, by + 9)
+        .lineTo(x + this.cell / 2, by - 5).closePath().fill({ color: 0xffe36a, alpha: 0.65 + 0.3 * pulse });
+      // Scintille ai bordi della colonna
+      for (let i = 0; i < 5; i++) {
+        const sy = ((el / 6 + i * 78) % this.height3);
+        const sr = 2 + 2.5 * (0.5 + 0.5 * Math.sin(el / 70 + i * 1.7));
+        fg.circle(x + 7, sy, sr).fill({ color: 0xffffff, alpha: 0.5 + 0.4 * pulse });
+        fg.circle(x + this.cell - 7, sy, sr).fill({ color: 0xffffff, alpha: 0.5 + 0.4 * pulse });
+      }
+    }
+
+    // Near-miss: lampo breve sulla colonna che ha appena mancato lo Scatter
+    if (this.nearMiss) {
+      const age = now - this.nearMiss.start;
+      if (age > 700) this.nearMiss = null;
+      else {
+        const a = 1 - age / 700;
+        const x = this.nearMiss.reel * this.cell;
+        fg.roundRect(x + 2, 2, this.cell - 4, this.height3 - 4, 14)
+          .fill({ color: 0xff8a6a, alpha: 0.18 * a });
+        fg.roundRect(x + 2, 2, this.cell - 4, this.height3 - 4, 14)
+          .stroke({ width: 5, color: 0xffb27a, alpha: 0.8 * a });
+      }
+    }
     for (const s of this.specials) {
       const cx = s.r * this.cell + this.cell / 2;
       const cy = s.row * this.cellH + this.cellH / 2;
@@ -356,6 +420,13 @@ export class Reels extends Container {
           s.sprite.rotation = Math.sin(t * 2.6 + s.row) * 0.03;
         }
       }
+    }
+
+    // In suspense i simboli speciali gia' atterrati pulsano piu' forte
+    if (this.tease) {
+      const boost = 0.5 + 0.5 * Math.sin(now / 90);
+      fg.circle(this.tease.reel * this.cell + this.cell / 2, this.height3 / 2, 220)
+        .stroke({ width: 2, color: 0xffe36a, alpha: 0.08 + 0.1 * boost });
     }
 
     // Rimbalzo dei simboli vincenti

@@ -230,14 +230,12 @@ export function createMath(def) {
   function computeTeaser(grid, scatterCount) {
     if (!FREE_SPINS || scatterCount >= 3) return null;
     const perReel = grid.map((col) => col.filter((s) => s === SCATTER).length);
+    // Suspense sull'ultimo rullo: i primi rulli hanno gia' mostrato due
+    // Scatter, l'ultimo e' quello che potrebbe chiudere il Bonus.
     let seen = 0;
-    let reel = -1;
-    for (let r = 0; r < perReel.length; r++) {
-      if (perReel[r] > 0) seen += perReel[r];
-      else if (seen >= 2) { reel = r; break; }
-    }
-    if (reel === -1 || seen < 2) return null;
-    return { reel, scattersSeen: seen, symbol: def.scatterKey };
+    for (let r = 0; r < REELS - 1; r++) seen += perReel[r];
+    if (seen < 2 || perReel[REELS - 1] > 0) return null;
+    return { reel: REELS - 1, scattersSeen: seen, symbol: def.scatterKey };
   }
 
   function freeSpinsAward(scatterCount) {
