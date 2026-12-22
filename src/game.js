@@ -89,6 +89,7 @@ export class SlotGame {
       this.particles.update(dt);
       this.#updateTease(dt);
       this.#tickHud(dt);
+      this.#tickLamps();
       this.updateBgCoins(dt);
     };
     this.app.ticker.add(this._tick);
@@ -398,26 +399,78 @@ export class SlotGame {
     const wild = this.cfg.symbols.find((s) => s.kind === 'wild');
     const scatter = this.cfg.symbols.find((s) => s.kind === 'scatter');
     const items = [
-      `${this.cfg.lineCount} LINEE`,
-      wild ? `WILD: ${short(wild.label).toUpperCase()}` : null,
-      scatter ? (this.hasFreeSpins ? '3+ SCATTER = GIRI GRATIS' : `SCATTER: ${short(scatter.label).toUpperCase()}`) : null,
+      { type: 'text', text: `${this.cfg.lineCount} LINEE` },
+      wild ? { type: 'text', text: `WILD · ${short(wild.label).toUpperCase()}` } : null,
+      scatter ? { type: 'scatter', free: this.hasFreeSpins } : null,
     ].filter(Boolean);
 
     const cw = w / items.length;
-    items.forEach((text, i) => {
-      const t = makeText(text, {
-        size: 17, fill: this.theme.textDim, weight: '700', letterSpacing: 1, shadow: false,
-      });
-      t.anchor.set(0.5);
-      t.position.set(cw * (i + 0.5), h / 2);
-      root.addChild(t);
-
+    this.scatterLamps = [];
+    this.scatterCount = 0;
+    items.forEach((item, i) => {
+      const cx = cw * (i + 0.5);
       if (i > 0) {
         const sep = new Graphics();
         sep.moveTo(cw * i, 10).lineTo(cw * i, h - 10)
           .stroke({ width: 1, color: this.theme.panelEdge, alpha: 0.4 });
         root.addChild(sep);
       }
+      if (item.type === 'scatter') {
+        // Pannello scatter con tre lampade che si accendono ad ogni simbolo
+        const t = makeText(item.free ? 'SCATTER · 3+ GRATIS' : 'SCATTER · 3+ PAGA', {
+          size: 12, fill: this.theme.goldLight, weight: '800', letterSpacing: 1.2, shadow: false,
+        });
+        t.anchor.set(0.5);
+        t.position.set(cx, 17);
+        root.addChild(t);
+        const gap = 24;
+        for (let k = 0; k < 3; k++) {
+          const c = new Container();
+          c.position.set(cx + (k - 1) * gap, 38);
+          const lg = new Graphics();
+          c.addChild(lg);
+          root.addChild(c);
+          this.scatterLamps.push({ c, g: lg, lit: false });
+        }
+        this.#setScatterLamps(0);
+      } else {
+        const t = makeText(item.text, {
+          size: 16, fill: this.theme.textDim, weight: '700', letterSpacing: 1, shadow: false,
+        });
+        t.anchor.set(0.5);
+        t.position.set(cx, h / 2);
+        root.addChild(t);
+      }
+    });
+  }
+
+  /** Accende le lampade scatter in base al numero di simboli usciti. */
+  #setScatterLamps(count) {
+    this.scatterCount = count;
+    (this.scatterLamps ?? []).forEach((lamp, i) => {
+      const lit = i < Math.min(count, 3);
+      lamp.lit = lit;
+      const g = lamp.g;
+      g.clear();
+      g.circle(0, 2, 9.5).fill({ color: 0x000000, alpha: 0.5 });
+      g.circle(0, 0, 9).fill({ color: lit ? 0xffe36a : 0x1b1626, alpha: 1 });
+      if (lit) {
+        g.circle(0, 0, 6).fill({ color: 0xffffff, alpha: 0.5 });
+        g.circle(-2.5, -2.5, 2.2).fill({ color: 0xffffff, alpha: 0.8 });
+      }
+      g.circle(0, 0, 9).stroke({ width: 2, color: lit ? 0xfff6c8 : this.theme.panelEdge, alpha: lit ? 1 : 0.7 });
+      lamp.c.scale.set(lit ? 1.12 : 1);
+    });
+  }
+
+  #tickLamps() {
+    if (!this.scatterLamps?.length) return;
+    const t = performance.now() / 1000;
+    const hot = this.scatterCount >= 3;
+    this.scatterLamps.forEach((lamp, i) => {
+      if (!lamp.lit) return;
+      const pulse = hot ? 0.14 : 0.07;
+      lamp.c.scale.set(1.12 + pulse * Math.sin(t * (hot ? 9 : 5) + i * 0.8));
     });
   }
 
@@ -610,6 +663,7 @@ export class SlotGame {
 
   #syncBonusUI() {
     const active = this.#bonusActive();
+    this.reels?.setBonusMode(active);
     this.spinButton.setLabel(active ? 'GRATIS' : 'START');
     if (this.spinButton.subText) {
       this.spinButton.subText.text = active
@@ -778,6 +832,9 @@ export class SlotGame {
     this.hurryUp = false;
     this.#updateControls();
     this.reels.clearHighlight();
+    this.reels.clearSpecials();
+    this.reels.setBonusMode(this.#bonusActive());
+    this.#setScatterLamps(0);
     this.#focusChips(-1);
 
     const active = this.#bonusActive();
@@ -825,6 +882,15 @@ export class SlotGame {
     });
     audio.stopLoop();
 
+    // Simboli speciali atterrati: si illuminano subito
+    this.reels.showSpecials(result.grid, this.cfg.symbols);
+    this.#setScatterLamps(result.scatterCount ?? 0);
+    if (result.scatterCount > 0) {
+      audio.play('scatter');
+      this.reels.flashBorder(0xffe9a8, 900 + result.scatterCount * 180);
+      if (!this.hurryUp) await this.#wait(result.scatterCount >= 3 ? 420 : 220);
+    }
+
     this.bet = result.betCents;
     this.#updateBet();
     this.balance = result.balanceCents;
@@ -841,8 +907,19 @@ export class SlotGame {
   }
 
   async #present(result) {
+    this.reels.showSpecials(result.grid, this.cfg.symbols);
     if (result.wins.length > 0) {
       this.reels.highlight(result.wins);
+      // I simboli vincenti rimbalzano appena comparsi
+      const cells = [];
+      const seen = new Set();
+      for (const win of result.wins) {
+        for (const pos of win.positions) {
+          const key = `${pos.reel}:${pos.row}`;
+          if (!seen.has(key)) { seen.add(key); cells.push(pos); }
+        }
+      }
+      this.reels.popCells(cells);
 
       const maxFocus = Math.min(result.wins.length, 6);
       for (let i = 0; i < maxFocus && !this.dead; i++) {
@@ -889,6 +966,8 @@ export class SlotGame {
     if (result.awarded) {
       audio.play('bonus');
       this.#shake(600); this.#flash();
+      this.reels.flashBorder(this.theme.goldLight, 1600);
+      this.#setScatterLamps(3);
       const center = { x: STAGE.w / 2, y: STAGE.h / 2 };
       this.particles.burst(center.x, center.y, { count: 30, kind: 'spark', spread: 2 });
       this.particles.burst(center.x, center.y, { count: 20, kind: 'coin', spread: 2 });

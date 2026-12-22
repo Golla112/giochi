@@ -10,6 +10,8 @@
 import { Container, Graphics, Sprite, BlurFilter } from 'pixi.js';
 import { GRID, themeOf } from './config.js';
 
+const paramScale = (size, texWidth) => size / texWidth;
+
 const easeOutQuart = (t) => 1 - (1 - t) ** 4;
 const easeOutQuint = (t) => 1 - (1 - t) ** 5;
 // Arrivo con leggero overshoot e assestamento del rullo.
@@ -45,6 +47,14 @@ export class Reels extends Container {
 
     this.linesLayer = new Graphics();
     this.linesLayer.eventMode = 'none';
+    this.fxLayer = new Graphics();
+    this.fxLayer.eventMode = 'none';
+    this.ringLayer = new Graphics();
+    this.ringLayer.eventMode = 'none';
+    this.specials = [];
+    this.pops = new Map();
+    this.bonusMode = false;
+    this.borderFlash = { start: 0, duration: 0, color: 0xffffff };
 
     this.#build();
   }
@@ -137,6 +147,8 @@ export class Reels extends Container {
     vignette.eventMode = 'none';
     this.addChild(vignette);
 
+    this.addChild(this.fxLayer);
+    this.addChild(this.ringLayer);
     this.addChild(this.linesLayer);
   }
 
@@ -253,6 +265,113 @@ export class Reels extends Container {
         this.#advance(r, this.offsets[r] + this.idleSpeeds[r] * dt, now);
       }
     }
+    this.#updateFx(now);
+  }
+
+  /** Attiva gli aloni pulsanti su Wild e Scatter presenti nella griglia. */
+  showSpecials(grid, symbols = []) {
+    this.specials = [];
+    if (!grid) return;
+    const kinds = new Map(symbols.map((s) => [s.id, s.kind]));
+    for (let r = 0; r < GRID.cols; r++) {
+      for (let row = 0; row < GRID.rows; row++) {
+        const kind = kinds.get(grid[r]?.[row]);
+        if (kind === 'scatter' || kind === 'wild') {
+          this.specials.push({ r, row, kind });
+        }
+      }
+    }
+  }
+
+  clearSpecials() {
+    this.specials = [];
+  }
+
+  /** Fa rimbalzare i simboli vincenti appena comparsi. */
+  popCells(cells = [], duration = 950) {
+    const now = performance.now();
+    for (const c of cells) {
+      const reel = this.reels[c.reel];
+      if (!reel) continue;
+      const sprite = reel.sprites[(this.stops[c.reel] ?? 0) + c.row];
+      if (!sprite) continue;
+      this.pops.set(`${c.reel}:${c.row}`, {
+        sprite, start: now, duration, delay: c.reel * 55,
+      });
+    }
+  }
+
+  /** Lampo luminoso sul bordo del riquadro rulli. */
+  flashBorder(color = 0xffffff, duration = 1200) {
+    this.borderFlash = { start: performance.now(), duration, color };
+  }
+
+  /** Modalita' free spins: il bordo respira con il colore del tema. */
+  setBonusMode(on) {
+    this.bonusMode = Boolean(on);
+    if (!this.bonusMode) this.ringLayer.clear();
+  }
+
+  #updateFx(now) {
+    // Simboli speciali: alone e cornice che pulsano
+    const fg = this.fxLayer;
+    fg.clear();
+    const t = now / 1000;
+    for (const s of this.specials) {
+      const cx = s.r * this.cell + this.cell / 2;
+      const cy = s.row * this.cellH + this.cellH / 2;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 4.4 + s.r * 0.8 + s.row * 0.6);
+      const color = s.kind === 'scatter' ? 0xffe36a : (this.theme.goldLight ?? 0xffffff);
+      const size = this.cell - 14;
+      fg.roundRect(cx - size / 2, cy - size / 2, size, size, 16)
+        .fill({ color, alpha: 0.06 + 0.12 * pulse });
+      fg.roundRect(cx - size / 2, cy - size / 2, size, size, 16)
+        .stroke({ width: 2.5 + 2 * pulse, color, alpha: 0.5 + 0.45 * pulse });
+      fg.roundRect(cx - size / 2 + 5, cy - size / 2 + 5, size - 10, size - 10, 12)
+        .stroke({ width: 1.2, color: 0xffffff, alpha: 0.16 + 0.26 * pulse });
+      // scintilla agli angoli
+      const sp = 3 + 3 * pulse;
+      for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        fg.circle(cx + ox * (size / 2 - 6), cy + oy * (size / 2 - 6), sp * 0.55)
+          .fill({ color: 0xffffff, alpha: 0.35 + 0.5 * pulse });
+      }
+    }
+
+    // Rimbalzo dei simboli vincenti
+    for (const [key, p] of this.pops) {
+      const elapsed = now - p.start - p.delay;
+      const base = paramScale(this.size, p.sprite.texture.width) * 1.06;
+      if (elapsed < 0) { p.sprite.scale.set(base); continue; }
+      const k = Math.min(1, elapsed / p.duration);
+      const amp = 0.26 * (1 - k);
+      const scale = base * (1 + amp * Math.sin(k * Math.PI * 3));
+      p.sprite.scale.set(scale);
+      if (k >= 1) this.pops.delete(key);
+    }
+
+    // Bordo: lampo singolo o respiro continuo in free spins
+    const rg = this.ringLayer;
+    rg.clear();
+    const flashP = this.borderFlash.duration > 0
+      ? (now - this.borderFlash.start) / this.borderFlash.duration : 2;
+    if (flashP >= 0 && flashP < 1) {
+      const a = Math.sin(flashP * Math.PI);
+      const col = this.borderFlash.color;
+      rg.roundRect(1, 1, this.width3 - 2, this.height3 - 2, 16)
+        .stroke({ width: 8 + 8 * a, color: col, alpha: 0.35 + 0.55 * a });
+      rg.roundRect(6, 6, this.width3 - 12, this.height3 - 12, 12)
+        .stroke({ width: 2, color: 0xffffff, alpha: 0.35 * a });
+    } else if (this.borderFlash.duration > 0) {
+      this.borderFlash.duration = 0;
+    }
+    if (this.bonusMode) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 4.8);
+      const col = this.theme.goldLight ?? 0xffffff;
+      rg.roundRect(1, 1, this.width3 - 2, this.height3 - 2, 16)
+        .stroke({ width: 6 + 3 * pulse, color: col, alpha: 0.35 + 0.35 * pulse });
+      rg.roundRect(2, 2, this.width3 - 4, this.height3 - 4, 15)
+        .stroke({ width: 2, color: this.theme.gold, alpha: 0.5 + 0.3 * pulse });
+    }
   }
 
   #advance(r, value, now) {
@@ -281,6 +400,7 @@ export class Reels extends Container {
     for (const win of wins) {
       for (const pos of win.positions) winning.add(`${pos.reel}:${pos.row}`);
     }
+    const special = new Set(this.specials.map((s) => `${s.r}:${s.row}`));
 
     for (let r = 0; r < GRID.cols; r++) {
       const reel = this.reels[r];
@@ -290,16 +410,17 @@ export class Reels extends Container {
         if (!sprite) continue;
         if (winning.has(`${r}:${row}`)) {
           sprite.alpha = 1;
-          sprite.scale.set((this.size / sprite.texture.width) * 1.06);
+          sprite.scale.set(paramScale(this.size, sprite.texture.width) * 1.06);
         } else {
-          sprite.alpha = 0.3;
-          sprite.scale.set(this.size / sprite.texture.width);
+          sprite.alpha = special.has(`${r}:${row}`) ? 1 : 0.3;
+          sprite.scale.set(paramScale(this.size, sprite.texture.width));
         }
       }
     }
   }
 
   clearHighlight() {
+    this.pops.clear();
     for (const reel of this.reels) {
       // ripristina solo la finestra visibile: 15 sprite, non 940
       for (let i = 0; i < GRID.rows; i++) {
