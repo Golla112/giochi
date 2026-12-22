@@ -13,7 +13,10 @@ const FILES = {
   stop: asset('assets/audio/reel-stop.wav'),
   scatter: asset('assets/audio/scatter.wav'),
   win: asset('assets/audio/win.wav'),
+  win2: asset('assets/audio/win2.wav'),
   bigwin: asset('assets/audio/bigwin.wav'),
+  megawin: asset('assets/audio/megawin.wav'),
+  epicwin: asset('assets/audio/epicwin.wav'),
   bonus: asset('assets/audio/bonus.wav'),
   click: asset('assets/audio/click.wav'),
   coin: asset('assets/audio/coin.wav'),
@@ -25,11 +28,17 @@ const VOLUME = {
   stop: 0.4,
   scatter: 0.55,
   win: 0.5,
+  win2: 0.55,
   bigwin: 0.6,
+  megawin: 0.65,
+  epicwin: 0.7,
   bonus: 0.6,
   click: 0.3,
   coin: 0.22,
 };
+
+const MUSIC_WORLDS = ['corona', 'tuono', 'olimpo', 'egitto', 'frutta', 'pirata', 'spazio', 'oceano', 'dolce', 'giungla', 'nordico', 'show'];
+const MUSIC_VOLUME = 0.2;
 
 class AudioManager {
   constructor() {
@@ -37,6 +46,33 @@ class AudioManager {
     this.muted = false;
     this.loopId = null;
     this.ready = false;
+    this.music = {};
+    this.musicWorld = null;
+  }
+
+  /** Musica di sottofondo del mondo: un loop per mondo, parte col gioco. */
+  startMusic(world) {
+    const id = MUSIC_WORLDS.includes(world) ? world : 'corona';
+    if (this.musicWorld === id && this.music[id]?.playing()) return;
+    this.stopMusic();
+    this.musicWorld = id;
+    if (this.muted) return;
+    if (!this.music[id]) {
+      this.music[id] = new Howl({
+        src: [asset(`assets/audio/music-${id}.wav`)],
+        loop: true,
+        volume: MUSIC_VOLUME,
+        preload: true,
+        html5: true,
+      });
+    }
+    this.music[id].play();
+  }
+
+  stopMusic() {
+    if (this.musicWorld && this.music[this.musicWorld]) {
+      this.music[this.musicWorld].stop();
+    }
   }
 
   init() {
@@ -82,7 +118,15 @@ class AudioManager {
   toggleMute() {
     this.muted = !this.muted;
     Howler.mute(this.muted);
-    if (this.muted) { this.stopLoop(); this.stopTease(0.05); }
+    if (this.muted) {
+      this.stopLoop();
+      this.stopTease(0.05);
+      this.stopMusic();
+    } else if (this.musicWorld) {
+      const w = this.musicWorld;
+      this.musicWorld = null;
+      this.startMusic(w);
+    }
     return this.muted;
   }
 

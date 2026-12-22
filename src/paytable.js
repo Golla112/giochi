@@ -76,7 +76,7 @@ export function paytableHtml({ cfg, state, atlas, theme }) {
     <button class="ghost" id="topup">Ricarica (+${euro(10000)})</button>
   </div>
   <div id="reveal-out" class="reveal"></div>
-  <p class="note tiny">Gioco dimostrativo: nessun denaro reale.</p>
+  <p class="note tiny">Gioco dimostrativo: nessun denaro reale.<br>Icone dei simboli: game-icons.net (CC BY 3.0).</p>
   </div>
   `;
 }

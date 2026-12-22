@@ -22,7 +22,7 @@ const easeOutBack = (t) => {
 };
 
 export class Reels extends Container {
-  constructor({ textures, strips, symbolKeys, theme, onTick, onStop }) {
+  constructor({ textures, strips, symbolKeys, theme, onTick, onStop, animStyles }) {
     super();
     this.theme = theme ?? themeOf('nilo');
     this.textures = textures;
@@ -30,6 +30,9 @@ export class Reels extends Container {
     this.symbolKeys = symbolKeys;
     this.onTick = onTick;
     this.onStop = onStop;
+    // Animazione dei simboli premium vincenti: chiave simbolo -> stile
+    this.animStyles = animStyles ?? {};
+    this.winCells = [];
 
     this.cell = GRID.cellW;
     this.cellH = GRID.cellH;
@@ -441,6 +444,83 @@ export class Reels extends Container {
       if (k >= 1) this.pops.delete(key);
     }
 
+    // ── Animazione dei simboli premium vincenti ───────────────────────────
+    // Ogni premium ha il suo gesto (occhio che sbatte, corona che saltella,
+    // gemma con riflesso) piu' raggi, anelli e scintille attorno alla cella.
+    if (this.winCells.length) {
+      const winDur = 1900;
+      for (const c of this.winCells) {
+        const age = now - c.start;
+        if (age < 0) continue;
+        if (age > winDur || !c.sprite || c.sprite.destroyed) { c.done = true; continue; }
+        const t = age / 1000;
+        const kIn = Math.min(1, age / 160);
+        const fade = Math.min(1, (winDur - age) / 320);
+        const pulse = 0.5 + 0.5 * Math.sin(t * 6.3);
+        const base = paramScale(this.size, c.sprite.texture.width) * 1.06;
+        const cx = c.r * this.cell + this.cell / 2;
+        const cy = c.row * this.cellH + this.cellH / 2;
+        let sx = base;
+        let sy = base;
+        let rot = 0;
+        if (c.style === 'eye') {
+          // occhio che si apre e si chiude: due battiti di palpebra
+          const bp = age % 640;
+          const blink = bp < 70 ? 0.1 : bp < 120 ? 0.1 + ((bp - 70) / 50) * 0.9 : 1;
+          sx = base * (1 + 0.09 * pulse);
+          sy = base * blink * (1 + 0.04 * pulse);
+        } else if (c.style === 'crown') {
+          const bounce = Math.abs(Math.sin(t * 5.2));
+          sx = base * (1 + 0.16 * bounce);
+          sy = base * (1 + 0.16 * bounce);
+          rot = Math.sin(t * 7) * 0.05;
+        } else if (c.style === 'shine') {
+          sx = base * (1 + 0.11 * pulse);
+          sy = sx;
+          rot = Math.sin(t * 4) * 0.04;
+        } else {
+          sx = base * (1 + 0.1 * pulse);
+          sy = sx;
+          rot = Math.sin(t * 5 + c.r) * 0.045;
+        }
+        c.sprite.scale.set(sx, sy);
+        c.sprite.rotation = rot;
+
+        // Raggi rotanti attorno al simbolo
+        const rays = 10;
+        const rotRays = t * 1.5;
+        const aRays = (0.2 + 0.28 * pulse) * fade * kIn;
+        const gold = this.theme.goldLight ?? 0xffffff;
+        for (let i = 0; i < rays; i++) {
+          const a = rotRays + (i / rays) * Math.PI * 2;
+          const len = this.cell * (0.4 + 0.12 * Math.sin(t * 5 + i));
+          const w = 0.12;
+          fg.moveTo(cx + Math.cos(a - w) * this.cell * 0.19, cy + Math.sin(a - w) * this.cell * 0.19)
+            .lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len)
+            .lineTo(cx + Math.cos(a + w) * this.cell * 0.19, cy + Math.sin(a + w) * this.cell * 0.19)
+            .closePath().fill({ color: gold, alpha: aRays });
+        }
+        const ringR = this.cell * (0.4 + 0.06 * pulse);
+        fg.circle(cx, cy, ringR).stroke({ width: 3, color: gold, alpha: 0.7 * fade * kIn });
+        fg.circle(cx, cy, ringR + 7 + 3 * pulse).stroke({ width: 1.6, color: 0xffffff, alpha: 0.34 * fade * kIn });
+        // Riflesso che attraversa corona e gemme
+        if (c.style === 'shine' || c.style === 'crown') {
+          const g = (age % 940) / 940;
+          const gx = cx - this.cell * 0.46 + g * this.cell * 0.92;
+          fg.moveTo(gx - 10, cy - 48).lineTo(gx + 1, cy - 48).lineTo(gx + 16, cy + 48).lineTo(gx + 5, cy + 48)
+            .closePath().fill({ color: 0xffffff, alpha: 0.42 * fade * (1 - g) });
+        }
+        // Scintille in orbita
+        for (let i = 0; i < 4; i++) {
+          const a = t * 2.3 + i * 1.7;
+          const px = cx + Math.cos(a) * this.cell * 0.46;
+          const py = cy + Math.sin(a * 1.3) * this.cell * 0.42;
+          fg.circle(px, py, 2.2 + 1.5 * pulse).fill({ color: 0xffffff, alpha: 0.6 * fade * kIn });
+        }
+      }
+      this.winCells = this.winCells.filter((c) => !c.done);
+    }
+
     // Bordo: lampo singolo o respiro continuo in free spins
     const rg = this.ringLayer;
     rg.clear();
@@ -498,6 +578,8 @@ export class Reels extends Container {
       for (const pos of win.positions) winning.add(`${pos.reel}:${pos.row}`);
     }
     const special = new Set(this.specials.map((s) => `${s.r}:${s.row}`));
+    const now = performance.now();
+    this.winCells = [];
 
     for (let r = 0; r < GRID.cols; r++) {
       const reel = this.reels[r];
@@ -508,6 +590,13 @@ export class Reels extends Container {
         if (winning.has(`${r}:${row}`)) {
           sprite.alpha = 1;
           sprite.scale.set(paramScale(this.size, sprite.texture.width) * 1.06);
+          // Simbolo premium vincente: gli si assegna la sua animazione
+          const id = reel.strip[(stop + row) % reel.strip.length];
+          const key = this.symbolKeys[id];
+          const style = this.animStyles[key];
+          if (style) {
+            this.winCells.push({ r, row, sprite, key, style, start: now + r * 70, done: false });
+          }
         } else {
           sprite.alpha = special.has(`${r}:${row}`) ? 1 : 0.3;
           sprite.scale.set(paramScale(this.size, sprite.texture.width));
@@ -518,6 +607,7 @@ export class Reels extends Container {
 
   clearHighlight() {
     this.pops.clear();
+    this.winCells = [];
     this.currentWins = null;
     for (const reel of this.reels) {
       // ripristina solo la finestra visibile: 15 sprite, non 940

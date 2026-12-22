@@ -22,6 +22,7 @@ import { openModal, paytableHtml } from './paytable.js';
 import { asset } from './assets.js';
 import { bridge } from './bridge.js';
 import { layout } from './layout.js';
+import { drawWorldGlyph, playBonusScene } from './bonus-scene.js';
 
 const short = (label) => label.replace(/\s*\([^)]*\)\s*$/, '');
 
@@ -64,6 +65,19 @@ export class SlotGame {
     this.provablyFair = session.provablyFair;
     this.hasFreeSpins = Boolean(this.cfg.freeSpins);
 
+    // Animazione dei simboli premium vincenti, scelta dal nome del simbolo.
+    this.premiumAnim = {};
+    let pi = 0;
+    for (const s of this.cfg.symbols) {
+      if (s.kind !== 'premium') continue;
+      const l = short(s.label).toLowerCase();
+      this.premiumAnim[s.key] = /occhio|eye/.test(l) ? 'eye'
+        : /corona|crown/.test(l) ? 'crown'
+          : /gemma|diamante|stella|moneta|calice/.test(l) ? 'shine'
+            : (pi % 2 ? 'shine' : 'default');
+      pi++;
+    }
+
     this.tweens = new Tweens();
     this.busy = false;
     this.loopRunning = false;
@@ -77,6 +91,7 @@ export class SlotGame {
 
   async init() {
     await this.#loadTextures();
+    audio.startMusic(this.world);
     this.#buildBackground();
     this.#buildAmbient();
     this.#buildHeader();
@@ -128,6 +143,7 @@ export class SlotGame {
 
   destroy() {
     this.dead = true;
+    audio.stopMusic();
     if (this._tick) this.app.ticker.remove(this._tick);
     if (this._onKey) window.removeEventListener('keydown', this._onKey);
     this.app.stage.removeChildren().forEach((child) => {
@@ -565,17 +581,64 @@ export class SlotGame {
       }
     }
 
-    // Basamento con targhetta dorata
+    // Stipiti laterali con il glifo del mondo
+    for (const side of [0, 1]) {
+      const rx = side === 0 ? 7 : fw - 31;
+      frame.roundRect(rx, fh / 2 - 52, 24, 104, 10).fill({ color: th.panelEdge, alpha: 0.95 });
+      frame.roundRect(rx, fh / 2 - 52, 24, 104, 10).stroke({ width: 2.5, color: th.gold, alpha: 0.95 });
+      frame.roundRect(rx + 4, fh / 2 - 48, 16, 96, 7).stroke({ width: 1, color: th.goldLight, alpha: 0.45 });
+      drawWorldGlyph(frame, this.world, rx + 12, fh / 2, 8.5, th.goldLight, th.ink);
+      frame.circle(rx + 12, fh / 2 - 42, 2.4).fill({ color: th.goldLight, alpha: 0.8 });
+      frame.circle(rx + 12, fh / 2 + 42, 2.4).fill({ color: th.goldLight, alpha: 0.8 });
+    }
+    // Pannelli sul tetto: contatore linee a LED (sinistra) e targa del mondo (destra)
+    frame.roundRect(24, 6, 128, 22, 8).fill({ color: 0x07110b, alpha: 0.94 });
+    frame.roundRect(24, 6, 128, 22, 8).stroke({ width: 2, color: th.gold, alpha: 0.95 });
+    for (let i = 0; i < 4; i++) frame.circle(36 + i * 5.5, 17, 1.9).fill({ color: i === 0 ? 0x7dff8a : th.gold, alpha: i === 0 ? 0.95 : 0.45 });
+    frame.roundRect(162, 6, 98, 22, 8).fill({ color: th.panel, alpha: 0.94 });
+    frame.roundRect(162, 6, 98, 22, 8).stroke({ width: 2, color: th.gold, alpha: 0.95 });
+
+    // Basamento con targhetta del nome della slot
     frame.roundRect(0, fh - 24, fw, 24, 12).fill({ color: th.panel, alpha: 0.98 });
     frame.roundRect(0, fh - 24, fw, 24, 12).stroke({ width: 3.5, color: th.gold, alpha: 1 });
-    frame.roundRect(cx - 48, fh - 19, 96, 13, 6).fill({ color: th.gold, alpha: 1 });
-    frame.roundRect(cx - 38, fh - 15.5, 76, 6, 3).fill({ color: th.start, alpha: 0.9 });
-    frame.circle(cx - 38, fh - 12.5, 3.4).fill({ color: 0xffffff, alpha: 0.75 });
-    frame.circle(cx + 38, fh - 12.5, 3.4).fill({ color: 0xffffff, alpha: 0.75 });
+    frame.roundRect(cx - 250, fh - 21, 500, 18, 9).fill({ color: th.ink, alpha: 0.72 });
+    frame.roundRect(cx - 250, fh - 21, 500, 18, 9).stroke({ width: 1.5, color: th.gold, alpha: 0.8 });
+    for (const x of [cx - 240, cx + 240]) frame.circle(x, fh - 12, 3.6).fill({ color: th.goldLight, alpha: 0.85 });
 
     frame.position.set(fx, fy);
     if (layout.wide) frame.scale.set(layout.frameScale);
     this.app.stage.addChild(frame);
+
+    // Testi del cabinet: contatore linee a LED, targa del mondo, nome della slot
+    const cab = new Container();
+    cab.position.set(fx, fy);
+    if (layout.wide) cab.scale.set(layout.frameScale);
+    const WORLD_NAMES = {
+      corona: 'CORONA', tuono: 'TEMPESTA', olimpo: 'OLIMPO', egitto: 'EGITTO', frutta: 'FRUTTA',
+      pirata: 'CARAIBI', spazio: 'SPAZIO', oceano: 'OCEANO', dolce: 'DOLCI', giungla: 'GIUNGLA',
+      nordico: 'NORD', show: 'CABARET',
+    };
+    this.linesLed = makeText(`LINEE ${this.cfg.lineCount}`, {
+      size: 13, fill: 0x8dff9a, font: 'Consolas, "Courier New", monospace', weight: '800', shadow: false, letterSpacing: 1,
+    });
+    this.linesLed.anchor.set(0.5);
+    this.linesLed.position.set(99, 17);
+    cab.addChild(this.linesLed);
+    this.worldLabel = makeText(WORLD_NAMES[this.world] ?? 'SLOT', {
+      size: 11, fill: th.goldLight, weight: '800', shadow: false, letterSpacing: 1.6,
+    });
+    this.worldLabel.anchor.set(0.5);
+    this.worldLabel.position.set(211, 17);
+    cab.addChild(this.worldLabel);
+    this.namePlate = makeText(this.cfg.name.toUpperCase(), {
+      size: 12, fill: th.goldLight, font: 'Arial Black', weight: '900', shadow: false, letterSpacing: 1.2,
+    });
+    this.namePlate.anchor.set(0.5);
+    try { this.namePlate.style.stroke = { color: th.ink, width: 3 }; } catch { /* senza contorno */ }
+    this.namePlate.position.set(cx, fh - 12);
+    if (this.namePlate.width > 474) this.namePlate.scale.set(474 / this.namePlate.width);
+    cab.addChild(this.namePlate);
+    this.app.stage.addChild(cab);
 
     // Lampadine a inseguimento lungo il bordo
     this.chaseLights = [];
@@ -600,6 +663,7 @@ export class SlotGame {
       strips: this.cfg.strips,
       symbolKeys: this.keys,
       theme: this.theme,
+      animStyles: this.premiumAnim,
       onTick: () => audio.play('tick'),
       onStop: () => audio.play('stop'),
     });
@@ -882,6 +946,9 @@ export class SlotGame {
   }
 
   #tickLights(dt) {
+    if (this.linesLed) {
+      this.linesLed.alpha = 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(performance.now() / 170));
+    }
     if (!this.lightsLayer || !this.chaseLights?.length) return;
     this.lightPhase += dt;
     const g = this.lightsLayer;
@@ -1402,7 +1469,14 @@ export class SlotGame {
       if (this.#bonusActive()) this.featureBurst = { start: performance.now(), duration: 900 };
 
       const big = result.winCents >= this.bet * 20;
-      audio.play(big ? 'bigwin' : 'win');
+      // Jingle sempre piu' ricco al salire dell'importo vinto
+      const ratio = result.winCents / this.bet;
+      audio.play(
+        ratio >= 100 ? 'epicwin'
+          : ratio >= 50 ? 'megawin'
+            : ratio >= 20 ? 'bigwin'
+              : ratio >= 6 ? 'win2' : 'win',
+      );
       if (result.winCents >= this.bet * 100) {
         this.#shake(700); this.#flash(); this.confetti(1800); this.#explosionRing(); this.bgPulse();
         await this.#showOverlay('EPIC WIN', money(result.winCents), 2400);
@@ -1433,11 +1507,25 @@ export class SlotGame {
       this.particles.burst(center.x, center.y, { count: 34, kind: 'spark', spread: 2 });
       this.particles.burst(center.x, center.y, { count: 22, kind: 'coin', spread: 2 });
       this.message(`BONUS ATTIVATO — FREE SPINS ×${result.awarded.multiplier} · ${result.awarded.spins} giri`, 'win');
-      await this.#showOverlay(
-        'BONUS ATTIVATO',
-        `FREE SPINS ×${result.awarded.multiplier} · ${result.awarded.spins} giri gratuiti · ${result.awarded.scatterCount} scatter`,
-        2300,
-      );
+      // Scena del Bonus diversa per mondo: ruota (Olimpo/Tuono), libro (Egitto),
+      // medaglione del mondo (tutti gli altri).
+      const retrigger = Boolean(result.isFreeSpin);
+      const sceneAward = retrigger
+        ? {
+          ...result.awarded,
+          spins: this.cfg.retrigger || this.cfg.freeSpinsRetrigger || 5,
+          multiplier: result.bonus?.multiplier ?? result.awarded.multiplier,
+        }
+        : result.awarded;
+      await playBonusScene({
+        app: this.app,
+        tweens: this.tweens,
+        theme: this.theme,
+        world: this.world,
+        awarded: sceneAward,
+        retrigger,
+        isDead: () => this.dead,
+      });
     }
 
     if (!this.#bonusActive() && result.isFreeSpin && result.bonus?.winTotalCents > 0) {

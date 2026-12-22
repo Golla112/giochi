@@ -1,0 +1,470 @@
+{
+  "gem": {
+    "author": "lorc",
+    "icon": "emerald",
+    "source": "https://game-icons.net/1x1/lorc/emerald.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "crown": {
+    "author": "lorc",
+    "icon": "crown",
+    "source": "https://game-icons.net/1x1/lorc/crown.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "flame": {
+    "author": "carl-olsen",
+    "icon": "flame",
+    "source": "https://game-icons.net/1x1/carl-olsen/flame.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "leaf": {
+    "author": "delapouite",
+    "icon": "monstera-leaf",
+    "source": "https://game-icons.net/1x1/delapouite/monstera-leaf.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "bolt": {
+    "author": "lorc",
+    "icon": "lightning-arc",
+    "source": "https://game-icons.net/1x1/lorc/lightning-arc.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "wave": {
+    "author": "lorc",
+    "icon": "wave-crest",
+    "source": "https://game-icons.net/1x1/lorc/wave-crest.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "moon": {
+    "author": "lorc",
+    "icon": "moon",
+    "source": "https://game-icons.net/1x1/lorc/moon.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "sword": {
+    "author": "lorc",
+    "icon": "broadsword",
+    "source": "https://game-icons.net/1x1/lorc/broadsword.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "bell": {
+    "author": "lorc",
+    "icon": "ringing-bell",
+    "source": "https://game-icons.net/1x1/lorc/ringing-bell.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "anchor": {
+    "author": "lorc",
+    "icon": "anchor",
+    "source": "https://game-icons.net/1x1/lorc/anchor.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "star": {
+    "author": "delapouite",
+    "icon": "round-star",
+    "source": "https://game-icons.net/1x1/delapouite/round-star.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "eye": {
+    "author": "delapouite",
+    "icon": "eye-of-horus",
+    "source": "https://game-icons.net/1x1/delapouite/eye-of-horus.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "pyramid": {
+    "author": "delapouite",
+    "icon": "great-pyramid",
+    "source": "https://game-icons.net/1x1/delapouite/great-pyramid.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "chalice": {
+    "author": "lorc",
+    "icon": "jeweled-chalice",
+    "source": "https://game-icons.net/1x1/lorc/jeweled-chalice.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "skull": {
+    "author": "lorc",
+    "icon": "skull-crossed-bones",
+    "source": "https://game-icons.net/1x1/lorc/skull-crossed-bones.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "cherry": {
+    "author": "delapouite",
+    "icon": "cherry",
+    "source": "https://game-icons.net/1x1/delapouite/cherry.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "grapes": {
+    "author": "lorc",
+    "icon": "grapes",
+    "source": "https://game-icons.net/1x1/lorc/grapes.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "coin": {
+    "author": "lorc",
+    "icon": "crown-coin",
+    "source": "https://game-icons.net/1x1/lorc/crown-coin.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "planet": {
+    "author": "lorc",
+    "icon": "ringed-planet",
+    "source": "https://game-icons.net/1x1/lorc/ringed-planet.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "hammer": {
+    "author": "delapouite",
+    "icon": "thor-hammer",
+    "source": "https://game-icons.net/1x1/delapouite/thor-hammer.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "snake": {
+    "author": "lorc",
+    "icon": "snake",
+    "source": "https://game-icons.net/1x1/lorc/snake.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "mask": {
+    "author": "delapouite",
+    "icon": "ceremonial-mask",
+    "source": "https://game-icons.net/1x1/delapouite/ceremonial-mask.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "dice": {
+    "author": "delapouite",
+    "icon": "dice-six-faces-five",
+    "source": "https://game-icons.net/1x1/delapouite/dice-six-faces-five.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "sun": {
+    "author": "lorc",
+    "icon": "sun",
+    "source": "https://game-icons.net/1x1/lorc/sun.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "lemon": {
+    "author": "delapouite",
+    "icon": "lemon",
+    "source": "https://game-icons.net/1x1/delapouite/lemon.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "watermelon": {
+    "author": "delapouite",
+    "icon": "watermelon",
+    "source": "https://game-icons.net/1x1/delapouite/watermelon.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "ship": {
+    "author": "delapouite",
+    "icon": "sailboat",
+    "source": "https://game-icons.net/1x1/delapouite/sailboat.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "scepter": {
+    "author": "delapouite",
+    "icon": "winged-scepter",
+    "source": "https://game-icons.net/1x1/delapouite/winged-scepter.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "ring": {
+    "author": "delapouite",
+    "icon": "diamond-ring",
+    "source": "https://game-icons.net/1x1/delapouite/diamond-ring.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "clover": {
+    "author": "lorc",
+    "icon": "clover",
+    "source": "https://game-icons.net/1x1/lorc/clover.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "horseshoe": {
+    "author": "delapouite",
+    "icon": "horseshoe",
+    "source": "https://game-icons.net/1x1/delapouite/horseshoe.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "shield": {
+    "author": "lorc",
+    "icon": "bordered-shield",
+    "source": "https://game-icons.net/1x1/lorc/bordered-shield.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "stormcloud": {
+    "author": "lorc",
+    "icon": "lightning-storm",
+    "source": "https://game-icons.net/1x1/lorc/lightning-storm.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "helmet": {
+    "author": "delapouite",
+    "icon": "centurion-helmet",
+    "source": "https://game-icons.net/1x1/delapouite/centurion-helmet.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "lyre": {
+    "author": "lorc",
+    "icon": "lyre",
+    "source": "https://game-icons.net/1x1/lorc/lyre.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "scarab": {
+    "author": "lorc",
+    "icon": "gold-scarab",
+    "source": "https://game-icons.net/1x1/lorc/gold-scarab.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "ankh": {
+    "author": "lorc",
+    "icon": "ankh",
+    "source": "https://game-icons.net/1x1/lorc/ankh.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "cobra": {
+    "author": "delapouite",
+    "icon": "cobra",
+    "source": "https://game-icons.net/1x1/delapouite/cobra.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "feather": {
+    "author": "lorc",
+    "icon": "feather",
+    "source": "https://game-icons.net/1x1/lorc/feather.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "urn": {
+    "author": "delapouite",
+    "icon": "amphora",
+    "source": "https://game-icons.net/1x1/delapouite/amphora.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "apple": {
+    "author": "lorc",
+    "icon": "shiny-apple",
+    "source": "https://game-icons.net/1x1/lorc/shiny-apple.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "plum": {
+    "author": "delapouite",
+    "icon": "plum",
+    "source": "https://game-icons.net/1x1/delapouite/plum.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "orange": {
+    "author": "delapouite",
+    "icon": "orange",
+    "source": "https://game-icons.net/1x1/delapouite/orange.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "strawberry": {
+    "author": "delapouite",
+    "icon": "strawberry",
+    "source": "https://game-icons.net/1x1/delapouite/strawberry.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "banana": {
+    "author": "delapouite",
+    "icon": "banana",
+    "source": "https://game-icons.net/1x1/delapouite/banana.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "seven": {
+    "author": "badges",
+    "icon": "number-7",
+    "source": "https://game-icons.net/1x1/badges/number-7.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "compass": {
+    "author": "lorc",
+    "icon": "compass",
+    "source": "https://game-icons.net/1x1/lorc/compass.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "cannon": {
+    "author": "delapouite",
+    "icon": "pirate-cannon",
+    "source": "https://game-icons.net/1x1/delapouite/pirate-cannon.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "parrot": {
+    "author": "lorc",
+    "icon": "parrot-head",
+    "source": "https://game-icons.net/1x1/lorc/parrot-head.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "lantern": {
+    "author": "lorc",
+    "icon": "lantern",
+    "source": "https://game-icons.net/1x1/lorc/lantern.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "rocket": {
+    "author": "lorc",
+    "icon": "rocket",
+    "source": "https://game-icons.net/1x1/lorc/rocket.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "ufo": {
+    "author": "delapouite",
+    "icon": "ufo",
+    "source": "https://game-icons.net/1x1/delapouite/ufo.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "satellite": {
+    "author": "lorc",
+    "icon": "satellite",
+    "source": "https://game-icons.net/1x1/lorc/satellite.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "comet": {
+    "author": "lorc",
+    "icon": "evil-comet",
+    "source": "https://game-icons.net/1x1/lorc/evil-comet.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "fish": {
+    "author": "delapouite",
+    "icon": "tropical-fish",
+    "source": "https://game-icons.net/1x1/delapouite/tropical-fish.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "shell": {
+    "author": "lorc",
+    "icon": "spiral-shell",
+    "source": "https://game-icons.net/1x1/lorc/spiral-shell.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "starfish": {
+    "author": "delapouite",
+    "icon": "sea-star",
+    "source": "https://game-icons.net/1x1/delapouite/sea-star.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "octopus": {
+    "author": "lorc",
+    "icon": "octopus",
+    "source": "https://game-icons.net/1x1/lorc/octopus.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "candy": {
+    "author": "lorc",
+    "icon": "wrapped-sweet",
+    "source": "https://game-icons.net/1x1/lorc/wrapped-sweet.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "lollipop": {
+    "author": "delapouite",
+    "icon": "spiral-lollipop",
+    "source": "https://game-icons.net/1x1/delapouite/spiral-lollipop.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "cupcake": {
+    "author": "delapouite",
+    "icon": "cupcake",
+    "source": "https://game-icons.net/1x1/delapouite/cupcake.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "donut": {
+    "author": "delapouite",
+    "icon": "donut",
+    "source": "https://game-icons.net/1x1/delapouite/donut.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "icecream": {
+    "author": "delapouite",
+    "icon": "ice-cream-cone",
+    "source": "https://game-icons.net/1x1/delapouite/ice-cream-cone.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "tiger": {
+    "author": "delapouite",
+    "icon": "tiger-head",
+    "source": "https://game-icons.net/1x1/delapouite/tiger-head.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "monkey": {
+    "author": "lorc",
+    "icon": "monkey",
+    "source": "https://game-icons.net/1x1/lorc/monkey.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "frog": {
+    "author": "lorc",
+    "icon": "frog",
+    "source": "https://game-icons.net/1x1/lorc/frog.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "flower": {
+    "author": "delapouite",
+    "icon": "flower-emblem",
+    "source": "https://game-icons.net/1x1/delapouite/flower-emblem.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "paw": {
+    "author": "lorc",
+    "icon": "paw-print",
+    "source": "https://game-icons.net/1x1/lorc/paw-print.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "rune": {
+    "author": "lorc",
+    "icon": "rune-stone",
+    "source": "https://game-icons.net/1x1/lorc/rune-stone.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "axe": {
+    "author": "lorc",
+    "icon": "battle-axe",
+    "source": "https://game-icons.net/1x1/lorc/battle-axe.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "raven": {
+    "author": "lorc",
+    "icon": "raven",
+    "source": "https://game-icons.net/1x1/lorc/raven.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "snowflake": {
+    "author": "lorc",
+    "icon": "snowflake-1",
+    "source": "https://game-icons.net/1x1/lorc/snowflake-1.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "tophat": {
+    "author": "lorc",
+    "icon": "top-hat",
+    "source": "https://game-icons.net/1x1/lorc/top-hat.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "cane": {
+    "author": "delapouite",
+    "icon": "candy-canes",
+    "source": "https://game-icons.net/1x1/delapouite/candy-canes.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "rose": {
+    "author": "lorc",
+    "icon": "rose",
+    "source": "https://game-icons.net/1x1/lorc/rose.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "guitar": {
+    "author": "lorc",
+    "icon": "guitar",
+    "source": "https://game-icons.net/1x1/lorc/guitar.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "bowtie": {
+    "author": "delapouite",
+    "icon": "bow-tie",
+    "source": "https://game-icons.net/1x1/delapouite/bow-tie.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  },
+  "ticket": {
+    "author": "delapouite",
+    "icon": "ticket",
+    "source": "https://game-icons.net/1x1/delapouite/ticket.html",
+    "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)"
+  }
+}

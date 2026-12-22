@@ -2,12 +2,17 @@
  * Simboli procedurali per le slot del pack.
  *
  * Ogni gioco riceve una placca con il gradiente della propria palette e
- * un'icona vettoriale: nessun asset di terzi entra nel progetto.
- * Le icone sono disegnate per riempire un viewBox 256x256 e usano i gradienti
- * `#ic` (simbolo) e la palette del gioco per il contorno.
+ * un'icona: le icone vengono da game-icons.net (licenza CC BY 3.0, file in
+ * tools/assets/thirdparty/game-icons) e, se manca un file, dalla mappa
+ * interna ICONS. Le icone sono disegnate su un viewBox 256x256 e usano i
+ * gradienti `#ic` (simbolo) e la palette del gioco per il contorno.
  */
 
-/** Icone disponibili. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Icone interne di riserva (usate se manca l'icona di terze parti). */
 export const ICONS = {
   gem: `<path d="M128 32 L206 92 L172 212 L84 212 L50 92 Z" fill="url(#ic)"/>
         <path d="M50 92 H206 M128 32 L96 92 L128 212 L160 92 Z" fill="none" stroke-width="4" opacity="0.5"/>`,
@@ -247,12 +252,61 @@ export const ICONS = {
 
 const iconWrap = (art, ink, width = 8) => `<g stroke="${ink}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round">${art}</g>`;
 
+/**
+ * Carica le icone di terze parti (game-icons.net) e le converte in disegni
+ * pronti per il viewBox 256x256 del generatore: sfondo rimosso, riempimenti
+ * e tratti colorati col gradiente `#ic`, scala riportata a 256.
+ */
+let tpIcons = null;
+function thirdPartyIcons() {
+  if (tpIcons) return tpIcons;
+  tpIcons = {};
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'thirdparty', 'game-icons');
+  if (!fs.existsSync(dir)) return tpIcons;
+  for (const file of fs.readdirSync(dir)) {
+    if (!file.endsWith('.svg')) continue;
+    const key = file.slice(0, -4);
+    try {
+      const raw = fs.readFileSync(path.join(dir, file), 'utf8');
+      const vb = /viewBox="0 0 ([0-9.]+) ([0-9.]+)"/.exec(raw);
+      const base = vb ? Math.max(Number(vb[1]), Number(vb[2])) : 512;
+      const scale = 256 / base;
+      const inner = raw.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>[\s\S]*$/, '');
+      const els = inner.match(/<(path|circle|ellipse|rect|polygon|polyline|line)\b[^>]*?(?:\/>|>[\s\S]*?<\/\1>)/g) ?? [];
+      const parts = [];
+      els.forEach((el, idx) => {
+        const hasFill = /\bfill=/.test(el);
+        const hasStroke = /\bstroke=/.test(el);
+        // il primo elemento senza colori e' lo sfondo pieno dell'icona
+        if (!hasFill && !hasStroke && idx === 0) return;
+        let out = el;
+        if (/stroke="#fff"/i.test(out) && !/\bfill=/.test(out)) {
+          out = out.replace(/stroke="#fff"/i, 'fill="none" stroke="url(#ic)"');
+        } else {
+          out = out.replace(/fill="#fff"/gi, 'fill="url(#ic)"').replace(/stroke="#fff"/gi, 'stroke="url(#ic)"');
+          if (!/\bfill=/.test(out)) out = out.replace(/^<(\w+)/, '<$1 fill="url(#ic)"');
+        }
+        parts.push(out);
+      });
+      if (parts.length) tpIcons[key] = `<g transform="scale(${scale.toFixed(4)})">${parts.join('')}</g>`;
+    } catch { /* icona illeggibile: resta quella interna */ }
+  }
+  return tpIcons;
+}
+
+/** Disegno dell'icona: prima l'icona di terze parti, poi quella interna. */
+export function iconShape(icon) {
+  const tp = thirdPartyIcons();
+  if (tp[icon]) return { art: tp[icon], external: true };
+  return { art: ICONS[icon] ?? '', external: false };
+}
+
 /** Solo il disegno dell'icona (per fondali e copertine). Il contorno resta
  * sottile: su scala grande un bordo spesso la fa sembrare una sagoma scura. */
 export function iconArt(icon, ink = '#101014', width = 2.5) {
-  const art = ICONS[icon];
+  const { art, external } = iconShape(icon);
   if (!art) throw new Error(`icona sconosciuta: ${icon}`);
-  return iconWrap(art, ink, width);
+  return iconWrap(art, ink, external ? Math.min(width, 3.5) : width);
 }
 
 /**
@@ -287,13 +341,21 @@ export function symbolSvg(palette, icon) {
     <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#plq)"/>
     <rect x="8" y="8" width="240" height="240" rx="48" fill="none" stroke="${p.ink}" stroke-width="10" opacity="0.7"/>
     <rect x="8" y="8" width="240" height="240" rx="48" fill="none" stroke="url(#rimG)" stroke-width="6"/>
+    <rect x="15" y="15" width="226" height="226" rx="42" fill="none" stroke="${p.ink}" stroke-width="5" opacity="0.55"/>
+    <rect x="19" y="19" width="218" height="218" rx="38" fill="none" stroke="url(#rimG)" stroke-width="1.8" opacity="0.55"/>
     <rect x="4" y="4" width="248" height="116" rx="50" fill="#ffffff" opacity="0.13"/>
     <rect x="8" y="140" width="240" height="108" rx="48" fill="#000000" opacity="0.24"/>
-    <rect x="22" y="22" width="212" height="212" rx="38" fill="none" stroke="${p.ink}" stroke-width="3" opacity="0.6"/>
     <rect x="26" y="26" width="204" height="204" rx="34" fill="none" stroke="#ffffff" stroke-width="1.4" opacity="0.18"/>
+    <circle cx="128" cy="128" r="96" fill="none" stroke="${p.ink}" stroke-width="2.4" opacity="0.35"/>
+    <circle cx="128" cy="128" r="90" fill="none" stroke="url(#rimG)" stroke-width="1.6" opacity="0.5"/>
+    <g fill="url(#rimG)" stroke="${p.ink}" stroke-width="2.5">
+      <circle cx="34" cy="34" r="6"/><circle cx="222" cy="34" r="6"/>
+      <circle cx="34" cy="222" r="6"/><circle cx="222" cy="222" r="6"/>
+    </g>
     <circle cx="128" cy="128" r="92" fill="url(#halo)"/>
     <ellipse cx="96" cy="74" rx="56" ry="26" fill="#ffffff" opacity="0.13" transform="rotate(-14 96 74)"/>
-    <g filter="url(#ds)">${iconWrap(ICONS[icon] ?? '', p.ink)}</g>
+    <g filter="url(#ds)">${iconWrap(iconShape(icon).art, p.ink, iconShape(icon).external ? 6 : 8)}</g>
+    <path d="M40 196 L104 196 L64 228 L28 228 Z" fill="#ffffff" opacity="0.07"/>
     <ellipse cx="96" cy="88" rx="30" ry="12" fill="#ffffff" opacity="0.25" transform="rotate(-22 96 88)"/>`;
 }
 
@@ -372,7 +434,7 @@ export function paintedTextSvg(palette, { text, mode = 'letter' } = {}) {
  */
 export function paintedIconSvg(palette, icon) {
   const p = palette;
-  const art = ICONS[icon] ?? '';
+  const { art, external } = iconShape(icon);
   return `
     <defs>
       <linearGradient id="ic" x1="0" y1="0" x2="0.25" y2="1">
@@ -402,6 +464,11 @@ export function paintedIconSvg(palette, icon) {
     <circle cx="128" cy="128" r="96" fill="none" stroke="url(#rimG)" stroke-width="7"/>
     <circle cx="128" cy="128" r="84" fill="none" stroke="${p.ink}" stroke-width="3" opacity="0.55"/>
     <circle cx="128" cy="128" r="81" fill="none" stroke="#ffffff" stroke-width="1.4" opacity="0.16"/>
-    <g filter="url(#ds)" transform="translate(128 128) scale(0.62) translate(-128 -128)">${iconWrap(art, p.ink, 11)}</g>
+    <circle cx="128" cy="128" r="72" fill="none" stroke="url(#rimG)" stroke-width="1.6" opacity="0.35"/>
+    <g fill="url(#rimG)" opacity="0.8">${Array.from({ length: 20 }, (_, i) => {
+      const a = (i / 20) * Math.PI * 2;
+      return `<circle cx="${(128 + Math.cos(a) * 101).toFixed(1)}" cy="${(128 + Math.sin(a) * 101).toFixed(1)}" r="2.1"/>`;
+    }).join('')}</g>
+    <g filter="url(#ds)" transform="translate(128 128) scale(${external ? 0.68 : 0.62}) translate(-128 -128)">${iconWrap(art, p.ink, external ? 8 : 11)}</g>
     <ellipse cx="96" cy="74" rx="44" ry="18" fill="#ffffff" opacity="0.12" transform="rotate(-22 96 74)"/>`;
 }
