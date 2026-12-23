@@ -150,6 +150,57 @@ export class CasinoService {
     return this.rounds.has(sessionId);
   }
 
+  /** Millisecondi di inattività prima della chiusura automatica della mano. */
+  get idleMs() {
+    return (config.casinoIdleSeconds ?? 60) * 1000;
+  }
+
+  /** Gioca da solo le mani rimaste in sospeso: il giocatore si è allontanato. */
+  #autoPlay(state) {
+    if (state.game === 'blackjack') {
+      let guard = 0;
+      while (state.phase !== 'settled' && guard++ < 24) {
+        if (state.phase === 'insurance') applyBlackjackAction(state, 'noinsure');
+        else applyBlackjackAction(state, 'stand');
+      }
+    } else if (state.game === 'setteemezzo') {
+      let guard = 0;
+      while (state.phase !== 'settled' && guard++ < 24) setteMezzoAction(state, 'stand');
+    }
+  }
+
+  /** Chiude e paga una mano già conclusa, togliendola dai round aperti. */
+  async #settleIfNeeded(sessionId, state) {
+    if (state.phase !== 'settled') return null;
+    state.totalWinCents = await this.#capWin(sessionId, state);
+    const balanceCents = await this.store.casinoCredit(sessionId, state.totalWinCents);
+    this.rounds.delete(sessionId);
+    return { round: this.#view(state), balanceCents };
+  }
+
+  /** Se la mano è ferma da troppo tempo, il banco la chiude (stai automatico). */
+  async #expireRound(sessionId, now = Date.now()) {
+    const state = this.rounds.get(sessionId);
+    if (!state || state._settling) return;
+    if (state.phase !== 'settled' && now - (state._lastActivity ?? now) < this.idleMs) return;
+    state._settling = true;
+    try {
+      if (state.phase !== 'settled') this.#autoPlay(state);
+      await this.#settleIfNeeded(sessionId, state);
+    } catch (err) {
+      console.error('[casino] chiusura mano inattiva fallita', sessionId, err?.message ?? err);
+    } finally {
+      state._settling = false;
+    }
+  }
+
+  /** Giro periodico di pulizia delle mani inattive (chiamato dal server). */
+  async sweepIdle(now = Date.now()) {
+    for (const sessionId of [...this.rounds.keys()]) {
+      await this.#expireRound(sessionId, now);
+    }
+  }
+
   /** Dopo una rivelazione del seed: butta scarpe e contatore RNG della sessione,
    *  cosi' la prossima mano usa subito il nuovo serverSeed segreto. */
   resetRng(sessionId) {
@@ -189,6 +240,8 @@ export class CasinoService {
   }
 
   async state(sessionId, game) {
+    // Se il giocatore è tornato dopo tanto tempo, la mano inattiva è già chiusa.
+    await this.#expireRound(sessionId);
     const { session, player } = await this.store.load(sessionId);
     if (game && session.game !== game) throw httpError(400, 'Questa sessione appartiene a un altro gioco');
     const round = this.rounds.get(sessionId);
@@ -245,10 +298,12 @@ export class CasinoService {
     const { session, player } = await this.store.load(sessionId);
     if (session.game !== game) throw httpError(400, 'Questa sessione appartiene a un altro gioco');
 
+    await this.#expireRound(sessionId);
     const active = this.rounds.get(sessionId);
     if (active && active.phase !== 'settled') {
       throw httpError(409, 'C\'è già una mano in corso: finiscila prima', 'ROUND_ACTIVE');
     }
+    if (active) this.rounds.delete(sessionId);
 
     const rand32 = this.#rng(sessionId, session);
     let state;
@@ -316,6 +371,7 @@ export class CasinoService {
       return { round: this.#view(state), balanceCents };
     }
 
+    state._lastActivity = Date.now();
     this.rounds.set(sessionId, state);
     const fresh = await this.store.load(sessionId);
     return { round: this.#view(state), balanceCents: fresh.player.balanceCents };
@@ -380,8 +436,12 @@ export class CasinoService {
   }
 
   async action(sessionId, game, body = {}) {
+    // Una mano rimasta ferma troppo a tempo viene chiusa da sola: l'azione
+    // tardiva non è più valida e il client ricarica lo stato aggiornato.
+    await this.#expireRound(sessionId);
     const state = this.rounds.get(sessionId);
     if (!state || state.game !== game) throw httpError(409, 'Nessuna mano in corso', 'NO_ROUND');
+    if (state._settling) throw httpError(409, 'Mano in chiusura, attendi un istante', 'NO_ROUND');
 
     const action = String(body?.action ?? '');
     let extra = 0;
@@ -417,12 +477,10 @@ export class CasinoService {
     }
 
     if (state.phase === 'settled') {
-      state.totalWinCents = await this.#capWin(sessionId, state);
-      const balanceCents = await this.store.casinoCredit(sessionId, state.totalWinCents);
-      this.rounds.delete(sessionId);
-      return { round: this.#view(state), balanceCents };
+      return await this.#settleIfNeeded(sessionId, state);
     }
 
+    state._lastActivity = Date.now();
     const fresh = await this.store.load(sessionId);
     return { round: this.#view(state), balanceCents: fresh.player.balanceCents };
   }

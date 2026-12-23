@@ -615,6 +615,11 @@ app.use((err, req, res, next) => {
 const server = await (async () => {
   store = await initStore();
   casino = new CasinoService(store);
+  // Mani dei tavoli lasciate in sospeso: dopo l'inattività il banco le chiude
+  // da solo (stai automatico) e accredita la vincita anche se il client è chiuso.
+  setInterval(() => {
+    casino.sweepIdle().catch((err) => console.error('[casino] sweepIdle', err?.message ?? err));
+  }, 5000).unref();
   if (!config.allowDemo && !config.operatorSecret) {
     console.warn('[security] ATTENZIONE: ALLOW_DEMO=false ma OPERATOR_SECRET non impostato: nessuna sessione creabile.');
   }

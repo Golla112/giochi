@@ -264,3 +264,126 @@
   .cs-bet { padding: 6px 9px; }
   .cs-rules { display: none; }
 }
+
+/* ── Mani del blackjack / sette e mezzo (anche 5-6 dopo le divisioni) ── */
+.cs-hands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.cs-hand {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #101b29;
+  border: 1px solid var(--cs-line);
+  min-width: 0;
+}
+.cs-hand-name { font-size: 8.5px; font-weight: 800; letter-spacing: 0.08em; color: #8fa5bf; white-space: nowrap; }
+.cs-hand-name i { color: #ffd36a; font-style: normal; }
+.cs-hand-name em { color: #7cd4f0; font-style: normal; }
+.cs-hand-total { font-size: 17px; font-weight: 900; color: #fff; line-height: 1.1; }
+.cs-hand-res { font-size: 8.5px; font-weight: 800; letter-spacing: 0.04em; color: #5e7592; min-height: 10px; }
+.cs-hand.is-active { border-color: #ffd36a; background: rgba(255, 211, 106, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.25); }
+.cs-hand.is-win { border-color: rgba(52, 211, 153, 0.6); background: rgba(52, 211, 153, 0.1); }
+.cs-hand.is-win .cs-hand-res { color: #7df0bc; }
+.cs-hand.is-lose { border-color: rgba(255, 107, 122, 0.45); }
+.cs-hand.is-lose .cs-hand-res { color: #ffb1b9; }
+.cs-hand.is-push .cs-hand-res { color: #c3d3e6; }
+.cs-hand.is-bust { border-color: rgba(255, 107, 122, 0.55); }
+
+/* ── Pulsanti rapidi: annulla ultima / ripeti / pulisci ── */
+.cs-quick { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; margin: 8px 0 2px; }
+.cs-qbtn {
+  min-height: 30px; padding: 5px 4px; border-radius: 7px; border: 1px solid var(--cs-line);
+  background: #101a28; color: #b9cbe0; font-family: inherit; font-size: 9.5px; font-weight: 800;
+  letter-spacing: 0.02em; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cs-qbtn:hover:not(:disabled) { border-color: rgba(0, 180, 216, 0.55); color: #fff; }
+.cs-qbtn-x:hover:not(:disabled) { border-color: rgba(255, 107, 122, 0.55); color: #ffc2c8; }
+.cs-qbtn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── Lampo dell'esito: vinta / persa / pari ── */
+@keyframes csFlashIn {
+  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.86); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+  30% { transform: translate(-50%, 0) scale(1); }
+  76% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.98); }
+}
+.cs-flash {
+  position: absolute; left: 50%; top: 84px; z-index: 8;
+  padding: 12px 24px; border-radius: 14px; pointer-events: none;
+  font-size: 20px; font-weight: 900; letter-spacing: 0.04em; text-align: center;
+  background: rgba(11, 18, 28, 0.94); border: 2px solid #9fb3cc; color: #e8f1fb;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+  animation: csFlashIn 2.6s ease forwards;
+  white-space: nowrap; max-width: 92%;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.cs-flash-win { border-color: #34d399; color: #a6ffd0; box-shadow: 0 0 34px rgba(52, 211, 153, 0.4), 0 14px 40px rgba(0, 0, 0, 0.55); }
+.cs-flash-lose { border-color: #ff6b7a; color: #ffc2c8; }
+.cs-flash-push { border-color: #9fb3cc; color: #e8f1fb; }
+.cs-status-win { animation: csPulseWin 0.9s ease; }
+.cs-status-lose { animation: csShakeLose 0.45s ease; }
+@keyframes csPulseWin {
+  0% { box-shadow: 0 0 0 rgba(52, 211, 153, 0); }
+  35% { box-shadow: 0 0 22px rgba(52, 211, 153, 0.4); }
+  100% { box-shadow: 0 0 0 rgba(52, 211, 153, 0); }
+}
+@keyframes csShakeLose {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-2px); }
+}
+
+/* ── Schermi touch: bersagli più grandi nella schedina ── */
+@media (pointer: coarse) {
+  .cs-rn { min-height: 38px; font-size: 12px; }
+  .cs-odd { padding: 11px 4px; }
+  .cs-odd-quote { font-size: 18px; }
+  .cs-out { min-height: 38px; }
+  .cs-chip { min-height: 44px; }
+  .cs-btn { min-height: 52px; }
+  .cs-btn-primary { min-height: 58px; }
+  .cs-qbtn { min-height: 40px; font-size: 11px; }
+  .cs-ico { width: 40px; height: 40px; font-size: 17px; }
+  .cs-x { min-width: 32px; min-height: 32px; }
+  .cs-hand-total { font-size: 19px; }
+}
+
+/* Telefono in verticale: suggerimento a ruotare (solo tavoli 3D). */
+#casino-rotate {
+  position: fixed; inset: 0; z-index: 80; display: none;
+  align-items: center; justify-content: center; padding: 24px;
+  background: rgba(5, 8, 14, 0.92); backdrop-filter: blur(6px);
+  color: #e8f1fb; font-family: "Segoe UI", system-ui, sans-serif; text-align: center;
+}
+#casino-rotate.show { display: flex; }
+#casino-rotate .cr-card {
+  max-width: 320px; padding: 24px 20px; border-radius: 18px;
+  background: #101b29; border: 1px solid rgba(232, 184, 75, 0.4);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+#casino-rotate .cr-icon {
+  width: 58px; height: 58px; margin: 0 auto 12px; border-radius: 14px;
+  display: grid; place-items: center; font-size: 30px; color: #ffe08a;
+  background: rgba(232, 184, 75, 0.12); border: 1px solid rgba(232, 184, 75, 0.3);
+  animation: crTurn 2.4s ease-in-out infinite;
+}
+@keyframes crTurn {
+  0%, 30% { transform: rotate(0deg); }
+  55%, 80% { transform: rotate(90deg); }
+  100% { transform: rotate(90deg); }
+}
+#casino-rotate h3 { margin: 0 0 6px; font-size: 17px; font-weight: 900; color: #ffe9b0; }
+#casino-rotate p { margin: 0 0 16px; font-size: 12.5px; line-height: 1.5; color: #9fb3cc; }
+#casino-rotate button {
+  min-height: 44px; padding: 10px 18px; border-radius: 10px; border: 1px solid rgba(0, 180, 216, 0.45);
+  background: rgba(0, 180, 216, 0.12); color: #7cd4f0; font-family: inherit; font-size: 13px; font-weight: 800;
+  cursor: pointer;
+}

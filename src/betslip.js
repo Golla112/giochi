@@ -69,6 +69,37 @@ function btn(a) {
     + `<span>${esc(a.label)}</span>${a.sub ? `<small>${esc(a.sub)}</small>` : ''}</button>`;
 }
 
+function handsHtml(d) {
+  if (!d.hands?.length) return '';
+  return `<div class="cs-hands">${d.hands.map((h) => {
+    const cls = [
+      'cs-hand',
+      h.active ? 'is-active' : '',
+      h.busted ? 'is-bust' : '',
+      h.result === 'win' ? 'is-win' : h.result === 'lose' ? 'is-lose' : h.result === 'push' ? 'is-push' : '',
+    ].filter(Boolean).join(' ');
+    const res = h.busted ? 'SBALLATA'
+      : h.result === 'win' ? (h.winCents > 0 ? `VINTA +${compact(h.winCents)}` : 'VINTA')
+        : h.result === 'lose' ? 'PERSA'
+          : h.result === 'push' ? 'PARI' : (h.active ? 'IN GIOCO' : '');
+    const tags = [h.doubled ? '×2' : '', h.reale ? 'REALE' : ''].filter(Boolean).join(' ');
+    return `<div class="${cls}">
+      <span class="cs-hand-name">${esc(h.label)}${h.active ? ' <i>●</i>' : ''}${tags ? ` <em>${esc(tags)}</em>` : ''}</span>
+      <b class="cs-hand-total">${esc(h.total)}</b>
+      <small class="cs-hand-res">${esc(res)}</small>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function quickHtml(d) {
+  if (!d.setup) return '';
+  return `<div class="cs-quick">
+    <button class="cs-qbtn" data-cs="undo"${d.canUndo ? '' : ' disabled'} title="Togli l'ultima fiche">↶ Annulla ultima</button>
+    <button class="cs-qbtn" data-cs="repeat"${d.canRepeat ? '' : ' disabled'} title="Rimetti l'ultima puntata">↻ Ripeti</button>
+    <button class="cs-qbtn cs-qbtn-x" data-cs="clear"${d.canClear ? '' : ' disabled'} title="Azzera tutte le fiches">✕ Pulisci</button>
+  </div>`;
+}
+
 function selectionsHtml(d) {
   if (!d.selections.length) {
     return `<div class="cs-empty">
@@ -204,7 +235,11 @@ export function buildSlipHtml(d) {
   const quotaRow = d.singleQuota ? `<div class="cs-sum-row"><span>Quota</span><b>${odds(d.singleQuota)}</b></div>` : '';
   const warning = d.warn ? `<div class="cs-warn">${esc(d.warn)}</div>` : '';
 
+  const flashTone = d.flash?.tone === 'win' ? 'win' : d.flash?.tone === 'lose' ? 'lose' : 'push';
+  const flash = d.flash ? `<div class="cs-flash cs-flash-${flashTone}">${esc(d.flash.text)}</div>` : '';
+
   return `
+    ${flash}
     <div class="cs-top">
       <div class="cs-bal"><span>SALDO</span><strong>${money(d.balance)}</strong></div>
       <div class="cs-top-btns">
@@ -224,10 +259,12 @@ export function buildSlipHtml(d) {
             <div class="cs-status-title">${esc(d.status.title)}</div>
             <div class="cs-status-sub">${esc(d.status.sub)}</div>
           </div>
+          ${handsHtml(d)}
         </div>
         <div class="cs-body">
           ${warning}
           ${markets}
+          ${quickHtml(d)}
           <div class="cs-bets">
             <div class="cs-sec-label">${d.setup ? 'SELEZIONI' : 'PUNTATA IN CORSO'} <span>${count} ${count === 1 ? 'selezione' : 'selezioni'}</span></div>
             ${selectionsHtml(d)}

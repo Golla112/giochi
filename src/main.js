@@ -58,6 +58,14 @@ function bootError(message) {
 
 let catalog = [];
 
+/** Precarica carte e risorse del tavolo scelto, così l'ingresso è più rapido. */
+function preloadTableAssets(id, entry) {
+  if (!entry || entry.kind !== 'casino') return Promise.resolve(0);
+  if (id === 'setteemezzo' || entry.theme === 'setteemezzo') return loadSicilianCards();
+  if (id === 'blackjack' || id === 'baccarat') return loadFrenchCards();
+  return Promise.resolve(0);
+}
+
 function backToLobby() {
   if (game) {
     game.destroy();
@@ -181,6 +189,8 @@ async function main() {
     if (!embed.launch) {
       throw new Error('Apri il gioco dal sito: manca la sessione firmata.');
     }
+    // Precarica le carte in parallelo allo scambio del launch token.
+    void preloadTableAssets(id, catalog.find((g) => g.id === id));
     const session = await api.launch(embed.launch);
     // Il launch token e' monouso: lo togliamo subito dall'URL.
     try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignora */ }
@@ -192,6 +202,17 @@ async function main() {
 
   renderLobby(lobbyEl, catalog, (id) => openGame(id));
   bootEl.classList.add('hidden');
+
+  // Precarica le carte del tavolo quando il giocatore lo indica (hover/touch).
+  const warmTable = (ev) => {
+    const card = ev.target?.closest?.('.slot-card--casino');
+    if (!card) return;
+    const id = card.dataset.id;
+    void preloadTableAssets(id, catalog.find((g) => g.id === id));
+  };
+  lobbyEl.addEventListener('pointerover', warmTable);
+  lobbyEl.addEventListener('touchstart', warmTable, { passive: true });
+  lobbyEl.addEventListener('focusin', warmTable);
 
   document.getElementById('modal-close')?.addEventListener('click', closeModal);
   document.getElementById('modal')?.addEventListener('click', (e) => {

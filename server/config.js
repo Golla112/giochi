@@ -23,6 +23,10 @@ export const config = {
   demoBalanceCents: num(process.env.DEMO_BALANCE_CENTS, 10000),
   maxSpinCents: num(process.env.MAX_SPIN_CENTS, 100000),
 
+  /** Secondi di inattività dopo i quali una mano aperta viene chiusa da sola
+   *  (stai automatico) e la vincita accreditata, così nessun round resta appeso. */
+  casinoIdleSeconds: Math.max(15, num(process.env.CASINO_IDLE_SECONDS, 60)),
+
   rtpTarget: 0.958,
 
   /** Rapporto massimo di recupero: il giocatore non puo' vincere piu' di
