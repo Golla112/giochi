@@ -10,8 +10,15 @@ const base = rawBase === '/' || rawBase === ''
   ? '/'
   : `/${rawBase.replace(/^\/+|\/+$/g, '')}/`;
 
+// ASSET_BASE_URL: CDN per immagini/audio/font (es. https://cdn.example.com).
+// Se vuota gli asset restano serviti da questo server (/assets/...).
+const assetBaseUrl = (process.env.ASSET_BASE_URL ?? process.env.VITE_ASSET_BASE_URL ?? '').trim().replace(/\/+$/, '');
+
 export default defineConfig({
   base,
+  define: {
+    __ASSET_BASE_URL__: JSON.stringify(assetBaseUrl),
+  },
   server: {
     port: 5173,
     strictPort: false,

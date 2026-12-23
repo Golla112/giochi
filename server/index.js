@@ -42,14 +42,27 @@ const EMBED_ANCESTORS = Array.from(new Set([
   ...(IS_PROD ? [] : ['http://localhost:*', 'http://127.0.0.1:*']),
 ])).join(' ');
 
+// CDN degli asset: se impostata, il browser carica immagini/audio/font dalla CDN.
+const ASSET_BASE = (config.assetBaseUrl || '').replace(/\/+$/, '');
+let ASSET_ORIGIN = '';
+if (ASSET_BASE) {
+  try {
+    const u = new URL(ASSET_BASE);
+    if (u.protocol !== 'https:' && IS_PROD) throw new Error('serve https');
+    ASSET_ORIGIN = u.origin;
+  } catch {
+    console.warn('[cdn] ASSET_BASE_URL non valido, asset serviti da questo server');
+  }
+}
+const assetOriginList = ASSET_ORIGIN ? ` ${ASSET_ORIGIN}` : '';
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "media-src 'self' data: blob:",
-  "connect-src 'self'",
+  `img-src 'self' data: blob:${assetOriginList}`,
+  `font-src 'self' data:${assetOriginList}`,
+  `media-src 'self' data: blob:${assetOriginList}`,
+  `connect-src 'self'${assetOriginList}`,
   "worker-src 'self' blob:",
   "frame-src 'none'",
   "object-src 'none'",
@@ -204,7 +217,7 @@ app.get('/api/health', (req, res) => {
 
 /** Catalogo per la lobby. */
 app.get('/api/games', (req, res) => {
-  res.json({ games: catalog(), defaultGame: DEFAULT_GAME });
+  res.json({ games: catalog(), defaultGame: DEFAULT_GAME, assetBaseUrl: ASSET_ORIGIN ? ASSET_BASE : null });
 });
 
 app.get('/api/config/:game?', (req, res) => {
@@ -529,9 +542,44 @@ const BLOCKED_HTML = `<!doctype html><html lang="it"><head><meta charset="utf-8"
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0e0704;color:#cfc6b8;font:16px system-ui,sans-serif;text-align:center}p{opacity:.8}</style>
 </head><body><div><h1>Accesso riservato</h1><p>Apri il gioco dal sito.</p></div></body></html>`;
 
+// ── Asset statici: cache e CDN ──────────────────────────────────────────────
+// Cartelle di asset "pesanti" (immagini, audio, font). I bundle JS/CSS di Vite
+// stanno nella stessa cartella /assets ma sono file con hash: non vanno in CDN.
+const ASSET_DIRS = new Set(['games', 'audio', 'casino', 'francesi', 'siciliane']);
+const isCdnAsset = (p) => p.startsWith('/assets/') && ASSET_DIRS.has(p.split('/')[2] ?? '');
+
+// Con CDN configurata il processo Node non manda i byte: reindirizza alla CDN.
+// In sviluppo (o senza CDN) gli asset restano serviti da qui, con cache lunga.
+app.use((req, res, next) => {
+  if (!ASSET_ORIGIN || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+  if (!isCdnAsset(req.path)) return next();
+  res.redirect(301, `${ASSET_BASE}${req.path}`);
+});
+
+app.use('/assets', (req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+});
+
 const dist = path.join(process.cwd(), 'dist');
 if (fs.existsSync(dist)) {
-  app.use(express.static(dist, { index: false }));
+  app.use(express.static(dist, {
+    index: false,
+    etag: true,
+    setHeaders: (res, filePath) => {
+      const p = filePath.replace(/\\/g, '/');
+      if (p.includes('/assets/')) {
+        // Bundle con hash: immutabili. Asset pubblici: cache 7 giorni.
+        const hashed = /[-.][A-Za-z0-9_-]{8,}\.(?:js|css)$/.test(p);
+        res.setHeader('Cache-Control', hashed
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=604800, stale-while-revalidate=86400');
+      } else if (p.endsWith('index.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
+  }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
     if (IS_PROD && req.query.embed !== '1') {

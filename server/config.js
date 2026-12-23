@@ -10,6 +10,9 @@ export const config = {
   databaseUrl: process.env.DATABASE_URL ?? '',
   databaseSsl: (process.env.DATABASE_SSL ?? 'true') !== 'false',
 
+  /** CDN degli asset statici (immagini, audio, font). Vuoto = serviti da questo server. */
+  assetBaseUrl: (process.env.ASSET_BASE_URL ?? '').trim().replace(/\/+$/, ''),
+
   /** Segreto condiviso col backend dello sportsbook (integrazione operatore). */
   operatorSecret: process.env.OPERATOR_SECRET ?? '',
   operatorTimestampToleranceSec: num(process.env.OPERATOR_TS_TOLERANCE_SEC, 60),
