@@ -46,14 +46,13 @@ const sameValue = (a, b) => cardPoints(a) === cardPoints(b);
 /** Assicurazione: metà della puntata originale. */
 export const insuranceAmount = (betCents) => Math.max(1, Math.floor(betCents / 2));
 
-export function createBlackjack({ rand32, deck: shoeDeck = null, betCents, spots = null, firstPlay = false }) {
+export function createBlackjack({ rand32, deck: shoeDeck = null, betCents, spots = null }) {
   const stakes = (Array.isArray(spots) && spots.length ? spots : [betCents]).slice(0, 3);
   const totalBet = stakes.reduce((s, v) => s + v, 0);
   const deck = shoeDeck ?? shuffle(standardDeck(DECKS), rand32);
   const state = {
     game: 'blackjack',
     phase: 'player',
-    firstPlay,
 
     betCents: totalBet,
     totalStakeCents: totalBet,
@@ -258,16 +257,6 @@ function settle(state) {
   // assicurazione: paga 2 a 1 solo se il banco ha blackjack
   state.insuranceWinCents = state.insurance > 0 && dealerBJ ? state.insurance * 3 : 0;
   total += state.insuranceWinCents;
-
-  // Prima mano a questo tavolo: il banco fa perdere il giocatore.
-  if (state.firstPlay) {
-    for (const h of state.hands) {
-      h.result = 'lose';
-      h.winCents = 0;
-    }
-    state.insuranceWinCents = 0;
-    total = 0;
-  }
 
   state.totalWinCents = total;
   state.phase = 'settled';

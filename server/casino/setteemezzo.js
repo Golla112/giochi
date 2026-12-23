@@ -42,14 +42,13 @@ export function smTotal(cards) {
 /** 7 e mezzo "reale": esattamente due carte. */
 export const isReale = (cards) => cards.length === 2 && smTotal(cards) === 7.5;
 
-export function createSetteMezzo({ rand32, deck: shoeDeck = null, betCents, spots = null, firstPlay = false }) {
+export function createSetteMezzo({ rand32, deck: shoeDeck = null, betCents, spots = null }) {
   const stakes = (Array.isArray(spots) && spots.length ? spots : [betCents]).slice(0, 3);
   const totalBet = stakes.reduce((s, v) => s + v, 0);
   const deck = shoeDeck ?? shuffle(sicilianDeck(), rand32);
   const state = {
     game: 'setteemezzo',
     phase: 'player',
-    firstPlay,
 
     betCents: totalBet,
     totalStakeCents: totalBet,
@@ -134,7 +133,6 @@ function finish(state) {
       else if (dReale) playerWins = false;
       else playerWins = p > d;
     }
-    if (state.firstPlay) playerWins = false;
 
     h.result = playerWins ? 'win' : 'lose';
     h.winCents = playerWins ? h.betCents * (pReale ? 3 : 2) : 0;

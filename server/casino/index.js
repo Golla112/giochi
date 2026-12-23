@@ -321,25 +321,18 @@ export class CasinoService {
       debit = spots.reduce((s, v) => s + v, 0);
       if (debit > def.maxTotalCents) throw httpError(400, `Puntata totale massima ${def.maxTotalCents / 100} €`);
       if (debit > player.balanceCents) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
-      const firstPlay = await this.store.casinoFirstPlay(sessionId, game);
       await this.#debit(sessionId, debit);
       const shoe = this.#shoe(sessionId, session, game);
       state = game === 'blackjack'
-        ? createBlackjack({ rand32, deck: shoe, betCents: debit, spots, firstPlay })
-        : createSetteMezzo({ rand32, deck: shoe, betCents: debit, spots, firstPlay });
+        ? createBlackjack({ rand32, deck: shoe, betCents: debit, spots })
+        : createSetteMezzo({ rand32, deck: shoe, betCents: debit, spots });
     } else if (game === 'baccarat') {
       const bets = this.#cleanBets(body?.bets, def, ['player', 'banker', 'tie']);
       debit = bets.reduce((s, b) => s + b.stakeCents, 0);
       if (debit > def.maxTotalCents) throw httpError(400, `Puntata totale massima ${def.maxTotalCents / 100} €`);
       if (debit > player.balanceCents) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
-      const firstPlay = await this.store.casinoFirstPlay(sessionId, game);
       await this.#debit(sessionId, debit);
       state = playBaccarat({ rand32, bets, deck: this.#shoe(sessionId, session, game) });
-      state.firstPlay = firstPlay;
-      if (firstPlay) {
-        for (const b of state.bets) { b.result = 'lose'; b.winCents = 0; }
-        state.totalWinCents = 0;
-      }
       state.totalWinCents = await this.#capWin(sessionId, state);
       const balanceCents = await this.store.casinoCredit(sessionId, state.totalWinCents);
       this.rounds.delete(sessionId);
@@ -350,14 +343,8 @@ export class CasinoService {
       debit = bets.reduce((s, b) => s + b.stakeCents, 0);
       if (debit > def.maxTotalCents) throw httpError(400, `Puntata totale massima ${def.maxTotalCents / 100} €`);
       if (debit > player.balanceCents) throw httpError(402, 'Saldo insufficiente', 'INSUFFICIENT_FUNDS');
-      const firstPlay = await this.store.casinoFirstPlay(sessionId, game);
       await this.#debit(sessionId, debit);
       state = spinRoulette({ rand32, bets });
-      state.firstPlay = firstPlay;
-      if (firstPlay) {
-        for (const b of state.bets) { b.result = 'lose'; b.winCents = 0; }
-        state.totalWinCents = 0;
-      }
       state.totalWinCents = await this.#capWin(sessionId, state);
       const balanceCents = await this.store.casinoCredit(sessionId, state.totalWinCents);
       this.rounds.delete(sessionId);
