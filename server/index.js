@@ -77,6 +77,12 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('Content-Security-Policy', CSP);
+  // Niente X-Frame-Options: il gioco vive in iframe sul sito, e solo lì
+  // (CSP frame-ancestors limita le origini ammesse).
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('Origin-Agent-Cluster', '?1');
   if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -583,9 +589,13 @@ if (fs.existsSync(dist)) {
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
     if (IS_PROD && req.query.embed !== '1') {
+      res.setHeader('Cache-Control', 'no-store');
       res.status(403).type('html').send(BLOCKED_HTML);
       return;
     }
+    // Pagina del gioco: il browser deve ricontrollare sempre l'HTML, che
+    // punta ai bundle con hash. Assets e API hanno già la loro cache.
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(dist, 'index.html'));
   });
 }
