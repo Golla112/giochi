@@ -27,6 +27,11 @@ app.use(express.json({ limit: '32kb' }));
 // In produzione (ALLOW_DEMO=false, come su Render) niente eccezioni localhost.
 const IS_PROD = process.env.NODE_ENV === 'production' || !config.allowDemo;
 
+// Dietro il proxy di Render: senza questo Express vede per tutti gli utenti lo
+// stesso IP interno, e il rate limit diventerebbe un unico contatore condiviso.
+// Con trust proxy = 1 (un solo salto fidato) req.ip e' l'IP reale del client.
+if (IS_PROD) app.set('trust proxy', 1);
+
 // Origini autorizzate a mostrare i giochi in iframe (il sito dello sportsbook).
 // Oltre alle origini di default si possono aggiungere altre con EMBED_ORIGINS
 // (separate da virgole o spazi, sintassi CSP). Localhost solo fuori produzione.
@@ -67,10 +72,14 @@ app.use((req, res, next) => {
 });
 
 // ── Rate limiting in memoria (per IP) ────────────────────────────────────────
+// Contatori separati per limite (name): un poll sul virtual non consuma il
+// budget degli spin. Limiti tarati per fermare solo script/brute force: un
+// utente normale resta molto sotto soglia (es. poll virtual 75/min, spin ~40/min).
 const rateBuckets = new Map();
-function rateLimit({ windowMs, max, keyFn }) {
+function rateLimit({ name, windowMs, max, keyFn }) {
   return (req, res, next) => {
-    const key = keyFn ? keyFn(req) : (req.ip || req.socket?.remoteAddress || 'unknown');
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const key = `${name}:${keyFn ? keyFn(req) : ip}`;
     const now = Date.now();
     let b = rateBuckets.get(key);
     if (!b || now - b.start > windowMs) { b = { start: now, count: 0 }; rateBuckets.set(key, b); }
@@ -88,9 +97,12 @@ setInterval(() => {
   for (const [k, b] of rateBuckets) if (now - b.start > 10 * 60_000) rateBuckets.delete(k);
 }, 60_000).unref();
 
-const rlSpin = rateLimit({ windowMs: 60_000, max: 120 });
-const rlSession = rateLimit({ windowMs: 60_000, max: 30 });
-const rlTopup = rateLimit({ windowMs: 60_000, max: 10 });
+const rlSpin = rateLimit({ name: 'spin', windowMs: 60_000, max: 240 });
+const rlPoll = rateLimit({ name: 'poll', windowMs: 60_000, max: 600 });
+const rlSession = rateLimit({ name: 'session', windowMs: 60_000, max: 60 });
+const rlTopup = rateLimit({ name: 'topup', windowMs: 60_000, max: 30 });
+const rlLaunch = rateLimit({ name: 'launch', windowMs: 60_000, max: 60 });
+const rlOperator = rateLimit({ name: 'operator', windowMs: 60_000, max: 120 });
 
 /** Launch token già scambiati (monouso): jti -> scadenza in ms. */
 const usedLaunchTokens = new Map();
@@ -283,7 +295,7 @@ app.post('/api/demo/topup', rlTopup, handle(async (req, res) => {
 }));
 
 // ── Integrazione sportsbook: sessione firmata server-to-server ──────────────
-app.post('/api/operator/session', handle(async (req, res) => {
+app.post('/api/operator/session', rlOperator, handle(async (req, res) => {
   const playerRef = cleanRef(req.body?.playerRef);
   if (!playerRef || !/^[A-Za-z0-9_.:-]{1,64}$/.test(playerRef)) {
     throw new GameError(400, 'playerRef obbligatorio o non valido');
@@ -326,7 +338,7 @@ app.post('/api/operator/session', handle(async (req, res) => {
 }));
 
 /** Lettura server-to-server dello stato sessione (usata dal wallet del sito). */
-app.get('/api/operator/session/:id', handle(async (req, res) => {
+app.get('/api/operator/session/:id', rlOperator, handle(async (req, res) => {
   const sessionId = cleanRef(req.params.id);
   const ok = verifyOperatorRead({
     sessionId,
@@ -347,7 +359,7 @@ app.get('/api/operator/session/:id', handle(async (req, res) => {
  * Scambio del launch token: restituisce la sessione gia' creata dall'operatore
  * più il token di sessione per le API di gioco. Il launch token vale una volta sola.
  */
-app.post('/api/launch', handle(async (req, res) => {
+app.post('/api/launch', rlLaunch, handle(async (req, res) => {
   const data = verifyLaunch(req.body?.token, config.operatorSecret);
   if (!data?.sessionId) throw new GameError(401, 'Launch token non valido o scaduto');
   if (!consumeLaunchJti(data)) throw new GameError(401, 'Launch token gia utilizzato');
@@ -356,7 +368,7 @@ app.post('/api/launch', handle(async (req, res) => {
 }));
 
 // ── Giochi da tavolo del casinò ─────────────────────────────────────────────
-app.get('/api/casino/:game/state', handle(async (req, res) => {
+app.get('/api/casino/:game/state', rlPoll, handle(async (req, res) => {
   const game = cleanGame(req.params.game);
   if (!isCasino(game)) throw new GameError(404, 'Gioco non trovato');
   const sessionId = cleanRef(req.query.sessionId);
@@ -421,7 +433,7 @@ const betView = (bet) => ({
   status: bet.status,
 });
 
-app.get('/api/virtual/state', handle(async (req, res) => {
+app.get('/api/virtual/state', rlPoll, handle(async (req, res) => {
   const sessionId = cleanRef(req.query.sessionId);
   const now = Date.now();
   await settleVirtualRounds(now);
@@ -503,12 +515,29 @@ app.use((req, res, next) => {
   next();
 });
 
+// Nessun motore di ricerca deve indicizzare il sito delle slot.
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send('User-agent: *\nDisallow: /\n');
+});
+
 // ── Static (build Vite) ─────────────────────────────────────────────────────
+// In produzione la pagina si apre SOLO come iframe dal sito (?embed=1&...#launch=).
+// Un accesso diretto (browser, crawler, link condiviso) riceve un 403 senza gioco.
+const BLOCKED_HTML = `<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<title>Accesso riservato</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0e0704;color:#cfc6b8;font:16px system-ui,sans-serif;text-align:center}p{opacity:.8}</style>
+</head><body><div><h1>Accesso riservato</h1><p>Apri il gioco dal sito.</p></div></body></html>`;
+
 const dist = path.join(process.cwd(), 'dist');
 if (fs.existsSync(dist)) {
-  app.use(express.static(dist));
+  app.use(express.static(dist, { index: false }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
+    if (IS_PROD && req.query.embed !== '1') {
+      res.status(403).type('html').send(BLOCKED_HTML);
+      return;
+    }
     res.sendFile(path.join(dist, 'index.html'));
   });
 }

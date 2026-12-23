@@ -116,7 +116,25 @@ async function openGame(id, launchSession = null) {
   }
 }
 
+function showBlocked() {
+  lobbyEl.classList.add('hidden');
+  stageEl.classList.add('hidden');
+  bootEl.classList.remove('hidden');
+  bootEl.innerHTML = `
+    <div class="boot-card">
+      <div class="boot-logo">ACCESSO RISERVATO</div>
+      <div class="boot-sub">Apri il gioco dal sito.</div>
+    </div>`;
+}
+
 async function main() {
+  // In produzione (build Vite) la pagina si usa solo dentro il sito, con il
+  // launch token nel link (#launch=...). Un accesso diretto non carica il gioco.
+  if (import.meta.env.PROD && !(embed.active && embed.launch)) {
+    showBlocked();
+    return;
+  }
+
   await app.init({
     width: STAGE.w,
     height: STAGE.h,
