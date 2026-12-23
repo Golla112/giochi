@@ -1,3 +1,6 @@
+// La CSP del server vieta 'unsafe-eval': questo modulo di Pixi sostituisce le
+// funzioni generate con eval con alternative sicure (polyfill senza eval).
+import 'pixi.js/unsafe-eval';
 import { Application } from 'pixi.js';
 
 import './style.css';
