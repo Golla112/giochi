@@ -80,15 +80,17 @@ export function createBlackjack({ rand32, deck: shoeDeck = null, betCents, spots
     h.natural = nat;
     if (nat) h.status = 'blackjack';
   }
-  const dBJ = isNatural(state.dealer);
-  if (dBJ) { settle(state); return state; }
+  // Con l'Asso scoperto si offre prima l'assicurazione, poi si controlla il
+  // blackjack del banco. Con il 10 scoperto il controllo è immediato.
+  if (cardPoints(state.dealer[0]) === 11) {
+    state.phase = 'insurance';
+    return state;
+  }
+  if (isNatural(state.dealer)) { settle(state); return state; }
 
   const next = state.hands.findIndex((h) => h.status === 'playing');
   if (next === -1) { settle(state); return state; }
   state.active = next;
-
-  // peek: con l'Asso scoperto si offre prima l'assicurazione, poi si controlla
-  if (cardPoints(state.dealer[0]) === 11) state.phase = 'insurance';
   return state;
 }
 
